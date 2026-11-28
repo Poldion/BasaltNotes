@@ -1,3 +1,4 @@
+import type { Oidc } from '../oidc.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { AppConfig } from '../config.js'
 import type { Auth, Scope } from '../auth.js'
@@ -32,6 +33,7 @@ export interface Services {
   inbox: Inbox
   chat: ChatService
   plugins?: PluginManager
+  oidc?: Oidc
   version: string
 }
 

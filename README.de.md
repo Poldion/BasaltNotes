@@ -69,6 +69,7 @@ Mehr dazu im [Handbuch](docs/handbuch.md#android-app).
 | `LLM_URL` / `LLM_MODEL` | `http://localhost:11434` / – | Ollama bzw. OllamaProxy für Kurator und Chat; Modell leer = gerade geladenes Modell |
 | `FEATURE_CURATOR` / `FEATURE_CHAT` | `false` | KI-Funktionen beim ersten Start einschalten |
 | `AUTH_HEADER` | – | Anmeldung über Reverse-Proxy (Authelia/Authentik) |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | – | Single Sign-On über OpenID Connect (Authentik, Keycloak …), siehe [Handbuch](docs/handbuch.md#single-sign-on-oidc) |
 | `CORS_ORIGINS` / `EMBED_ORIGINS` | – | Andere Apps, die per Browser zugreifen oder einbetten dürfen |
 | `PUID` / `PGID` | `568` / `568` | Benutzer, dem die Dateien gehören |
 

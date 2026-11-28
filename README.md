@@ -68,6 +68,7 @@ Details are in the [manual](docs/manual.md#android-app).
 | `LLM_URL` / `LLM_MODEL` | `http://localhost:11434` / – | Ollama (or OllamaProxy) for curator and chat; empty model = the currently loaded one |
 | `FEATURE_CURATOR` / `FEATURE_CHAT` | `false` | Switch the AI features on at first start |
 | `AUTH_HEADER` | – | Sign-in via a reverse proxy (Authelia/Authentik) |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | – | Single sign-on via OpenID Connect (Authentik, Keycloak …), see the [manual](docs/manual.md#single-sign-on-oidc) |
 | `CORS_ORIGINS` / `EMBED_ORIGINS` | – | Other apps that may access BasaltNotes from the browser or embed it |
 | `PUID` / `PGID` | `568` / `568` | User that owns the files |
 

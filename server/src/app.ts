@@ -28,6 +28,8 @@ import { registerVaults } from './routes/vaults.js'
 import { registerSearch } from './routes/search.js'
 import { registerCurator } from './routes/curator.js'
 import { registerSystem } from './routes/system.js'
+import { registerOidc } from './routes/oidc.js'
+import { Oidc } from './oidc.js'
 import { registerChat } from './routes/chat.js'
 import { PluginManager } from './plugins/manager.js'
 import { ChatService } from './chat/chat.js'
@@ -52,7 +54,7 @@ declare module 'fastify' {
   }
 }
 
-const PUBLIC_API = new Set(['/api/v1/health', '/api/v1/auth/login', '/api/v1/openapi.json'])
+const PUBLIC_API = new Set(['/api/v1/health', '/api/v1/auth/login', '/api/v1/openapi.json', '/api/v1/auth/oidc', '/api/v1/auth/oidc/start', '/api/v1/auth/oidc/callback', '/api/v1/auth/oidc/app'])
 
 export interface BuildOptions {
   config?: Partial<AppConfig>
@@ -75,7 +77,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   const curator = new Curator(db, vaults, llm, events)
   const inbox = new Inbox(db, vaults, curator, jobs, events, () => !!config.features?.curator)
   const chat = new ChatService(db, vaults, llm, config)
-  const services: Services = { config, db, events, vaults, search, auth, jobs, webhooks, llm, curator, inbox, chat, version: readVersion() }
+  const oidc = new Oidc(db, auth, config)
+  const services: Services = { config, db, events, vaults, search, auth, jobs, webhooks, llm, curator, inbox, chat, oidc, version: readVersion() }
   // Plugins (mitgeliefert und unter /data/plugins) – Server-Module werden jetzt geladen
   const plugins = new PluginManager(services)
   await plugins.load()
@@ -217,6 +220,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
       })
 
       registerSystem(api, services)
+      registerOidc(api, services)
       registerVaults(api, services)
       registerNotes(api, services)
       registerSearch(api, services)

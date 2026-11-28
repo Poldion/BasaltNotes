@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.29.0] – 2026-11-28
+
+### Added
+
+- Single sign-on via OpenID Connect (Authentik, Keycloak, Authelia, Zitadel …): “Sign in with …” on the sign-in
+  page, connecting existing accounts under Settings, optional account creation at the first sign-in and admin role
+  from a group. Configured with `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and further `OIDC_*` variables.
+  Password sign-in and API tokens keep working.
+- Android app: single sign-on through the phone's browser (Custom Tab); the sign-in returns to the app via
+  `basaltnotes://sso` with a one-time code that only the app that started it can redeem.
+
 ## [0.28.1] – 2026-11-12
 
 ### Changed

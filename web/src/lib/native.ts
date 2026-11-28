@@ -14,6 +14,8 @@ interface NativeBridge {
   copy(text: string): void
   setBars(color: string): void
   saveFile(name: string, mime: string, base64: string): void
+  /** SSO-Anbieter im Browser des Geräts öffnen (fehlt in App-Versionen vor SSO) */
+  openSso?(url: string): void
 }
 
 export const nativeApp = (globalThis as any).BasaltApp as NativeBridge | undefined

@@ -867,5 +867,22 @@
   "Zeitlimit fürs Nachdenken in Minuten (0 = keins)": "Time limit for thinking in minutes (0 = none)",
   "Ist das Limit erreicht oder reichen die Tokens nicht, antwortet das Modell einmal ohne Nachdenken. Die Antwort selbst wird dadurch nicht abgebrochen.": "If the limit is reached or the tokens run out, the model answers once without thinking. The answer itself is not cut off by this.",
   "Seitenleiste": "Sidebar",
-  "Menü": "Menu"
+  "Menü": "Menu",
+  "Anmelden mit {name}": "Sign in with {name}",
+  "oder mit Passwort": "or with password",
+  "Mit Passwort anmelden": "Sign in with password",
+  "(du)": "(you)",
+  "Mit SSO verbunden": "Connected to SSO",
+  "Das Konto hat kein Passwort. Setze vorher eins, sonst kann es sich nicht mehr anmelden.": "This account has no password. Set one first, otherwise it can no longer sign in.",
+  "SSO-Verbindung von „{username}“ lösen?": "Remove the SSO connection of “{username}”?",
+  "Lösen": "Remove",
+  "Mit SSO verbunden, Passwort ist zusätzlich gesetzt.": "Connected to SSO, a password is set as well.",
+  "Meldet sich nur über SSO an (kein Passwort).": "Signs in only via SSO (no password).",
+  "Verbindung lösen": "Remove connection",
+  "Verbindung mit {name} lösen? Danach meldest du dich nur noch mit Passwort an.": "Remove the connection to {name}? You will then sign in with your password only.",
+  "Anmeldung über {name}": "Sign-in with {name}",
+  "Dein Konto ist verbunden. Du kannst dich mit {name} oder mit Passwort anmelden.": "Your account is connected. You can sign in with {name} or with your password.",
+  "Dein Konto meldet sich nur über {name} an.": "Your account signs in only via {name}.",
+  "Verbinde dein Konto, um dich künftig mit {name} anzumelden.": "Connect your account to sign in with {name} from now on.",
+  "Mit {name} verbinden": "Connect to {name}"
 }

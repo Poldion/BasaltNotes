@@ -113,7 +113,10 @@ public class MainActivity extends Activity {
         updater = new Updater(this);
         if (!BuildConfig.DEBUG) updater.checkDaily();
 
-        if (!readShare(getIntent())) {
+        String sso = readSso(getIntent());
+        if (sso != null) {
+            load(sso);
+        } else if (!readShare(getIntent())) {
             String last = prefs(this).getString(PREF_LAST_URL, null);
             load(last != null && isInternal(Uri.parse(last)) ? last : server + "/");
         } else {
@@ -125,7 +128,10 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (web != null && readShare(intent)) load(server + "/p/share");
+        if (web == null) return;
+        String sso = readSso(intent);
+        if (sso != null) load(sso);
+        else if (readShare(intent)) load(server + "/p/share");
     }
 
     @Override
@@ -354,6 +360,37 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) {
             Toast.makeText(this, R.string.download_failed, Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ------------------------------------------------------------ SSO
+
+    /**
+     * Anbieter im Browser öffnen – als Custom Tab, wenn der Browser das kann (Chrome, Firefox, Samsung …), sonst normal.
+     * Im WebView anmelden wäre einfacher, aber dort fehlen Passwortmanager und Passkeys, und manche Anbieter sperren es.
+     */
+    void openSso(Uri uri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        intent.putExtras(extras);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** basaltnotes://sso?code=… bzw. ?error=… → Seite /sso des Servers, die den Code einlöst (siehe web/src/lib/sso.ts) */
+    private String readSso(Intent intent) {
+        Uri data = intent.getData();
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()) || data == null || !"basaltnotes".equals(data.getScheme()) || !"sso".equals(data.getHost())) return null;
+        // Nicht erneut auswerten, wenn das Fenster neu aufgebaut wird
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.setData(null);
+        String code = data.getQueryParameter("code");
+        String error = data.getQueryParameter("error");
+        if (code != null) return server + "/sso?code=" + Uri.encode(code);
+        return server + "/sso?error=" + Uri.encode(error != null ? error : "");
     }
 
     // ------------------------------------------------------------ Teilen aus anderen Apps

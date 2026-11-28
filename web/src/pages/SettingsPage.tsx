@@ -6,6 +6,7 @@ import { registry, type PluginInfo } from '../lib/plugins'
 import { Modal, Spinner, fmtDateTime, relTime, useConfirm } from '../lib/ui'
 import { tr } from '../lib/i18n'
 import { nativeApp } from '../lib/native'
+import { beginSso, ssoAvailable } from '../lib/sso'
 import { Icon } from '../components/Icon'
 
 export function SettingsPage() {
@@ -122,6 +123,8 @@ interface User {
   campaign: string | null
   disabled: boolean
   last_login: string | null
+  has_password: boolean
+  sso_linked: boolean
 }
 
 type UserEdit = Partial<User> & { password?: string; isNew?: boolean; grants?: Grant[] }
@@ -187,6 +190,18 @@ function UsersCard() {
       toast((e as Error).message, 'error')
     }
   }
+  const unlinkSso = async () => {
+    if (!edit?.id) return
+    const warn = edit.has_password ? null : <p className="small">{tr('Das Konto hat kein Passwort. Setze vorher eins, sonst kann es sich nicht mehr anmelden.')}</p>
+    if (!(await confirm(<>{tr('SSO-Verbindung von „{username}“ lösen?', { username: edit.username })}{warn}</>, { yes: tr('Lösen'), danger: true }))) return
+    try {
+      const u = await api<User>(`/users/${enc(edit.id)}/sso`, { method: 'DELETE' })
+      setEdit({ ...edit, sso_linked: u.sso_linked })
+      load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
   const allVaults = !edit || edit.vaults === '*' || edit.vaults === undefined
   const pwOk = edit ? (edit.isNew ? (edit.password ?? '').length >= 8 : !edit.password || edit.password.length >= 8) : false
 
@@ -226,7 +241,15 @@ function UsersCard() {
                     <strong>{u.display_name || u.username}</strong>
                     <div className="small faint">
                       {u.username}
-                      {u.id === me?.user_id && ' (du)'}
+                      {u.id === me?.user_id && ` ${tr('(du)')}`}
+                      {u.sso_linked && (
+                        <>
+                          {' '}
+                          <span className="chip" title={tr('Mit SSO verbunden')}>
+                            SSO
+                          </span>
+                        </>
+                      )}
                     </div>
                   </td>
                   <td className="small">
@@ -294,6 +317,15 @@ function UsersCard() {
               <span>{edit.isNew ? tr('Passwort (min. 8 Zeichen)') : tr('Neues Passwort (leer lassen = unverändert)')}</span>
               <input className="input" type="password" autoComplete="new-password" value={edit.password ?? ''} onChange={(e) => setEdit({ ...edit, password: e.target.value })} />
             </label>
+            {edit.sso_linked && (
+              <div className="row small">
+                <span className="chip">SSO</span>
+                <span className="muted">{edit.has_password ? tr('Mit SSO verbunden, Passwort ist zusätzlich gesetzt.') : tr('Meldet sich nur über SSO an (kein Passwort).')}</span>
+                <button type="button" className="btn small ghost" style={{ marginLeft: 'auto' }} onClick={unlinkSso}>
+                  {tr('Verbindung lösen')}
+                </button>
+              </div>
+            )}
             <label className="field">
               <span>{tr('Rolle')}</span>
               <select className="input" value={edit.role} disabled={edit.id === me?.user_id} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
@@ -708,11 +740,53 @@ function WebhooksCard() {
   )
 }
 
+interface Account {
+  has_password: boolean
+  sso_linked: boolean
+  sso: { name: string } | null
+}
+
+/** Eigenes Konto: SSO verbinden/lösen und Passwort ändern */
 function PasswordCard() {
   const { me, toast } = useApp()
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
-  if (!me?.user_id) return null
+  const [account, setAccount] = useState<Account | null>(null)
+  const { confirm, el } = useConfirm()
+  const userId = me?.user_id
+  useEffect(() => {
+    if (!userId) return
+    api<Account>('/auth/account').then(setAccount).catch(() => setAccount(null))
+    // Rücksprung vom Verbinden
+    const params = new URLSearchParams(location.search)
+    const done = params.get('sso') === 'linked'
+    const err = params.get('sso_error')
+    if (done) toast(tr('Mit SSO verbunden'), 'success')
+    if (err) toast(err, 'error')
+    if (done || err) {
+      params.delete('sso')
+      params.delete('sso_error')
+      const rest = params.toString()
+      history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}`)
+    }
+  }, [userId])
+  if (!userId) return null
+  const link = async () => {
+    try {
+      await beginSso('/settings', true)
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+  const unlink = async () => {
+    if (!account?.sso || !(await confirm(<>{tr('Verbindung mit {name} lösen? Danach meldest du dich nur noch mit Passwort an.', { name: account.sso.name })}</>, { yes: tr('Lösen'), danger: true }))) return
+    try {
+      const r = await api<{ sso_linked: boolean }>('/auth/oidc/link', { method: 'DELETE' })
+      setAccount({ ...account, sso_linked: r.sso_linked })
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
   const save = async () => {
     try {
       await api('/auth/password', { body: { current: cur, new: next } })
@@ -723,7 +797,39 @@ function PasswordCard() {
       toast((e as Error).message, 'error')
     }
   }
+  const ssoCard = account?.sso && ssoAvailable && (
+    <section className="card stack">
+      <div className="card-title" style={{ marginBottom: 0 }}>
+        {tr('Anmeldung über {name}', { name: account.sso.name })}
+      </div>
+      <div className="row">
+        <span className="small muted grow">
+          {account.sso_linked
+            ? account.has_password
+              ? tr('Dein Konto ist verbunden. Du kannst dich mit {name} oder mit Passwort anmelden.', { name: account.sso.name })
+              : tr('Dein Konto meldet sich nur über {name} an.', { name: account.sso.name })
+            : tr('Verbinde dein Konto, um dich künftig mit {name} anzumelden.', { name: account.sso.name })}
+        </span>
+        {account.sso_linked ? (
+          account.has_password && (
+            <button className="btn small ghost" onClick={unlink}>
+              {tr('Verbindung lösen')}
+            </button>
+          )
+        ) : (
+          <button className="btn small primary" onClick={link}>
+            {tr('Mit {name} verbinden', { name: account.sso.name })}
+          </button>
+        )}
+      </div>
+      {el}
+    </section>
+  )
+  // Konten ohne Passwort (nur SSO) haben nichts zu ändern
+  if (account && !account.has_password) return ssoCard || null
   return (
+    <>
+    {ssoCard}
     <section className="card stack">
       <div className="card-title" style={{ marginBottom: 0 }}>
         {tr('Passwort ändern')}
@@ -736,6 +842,7 @@ function PasswordCard() {
         </button>
       </div>
     </section>
+    </>
   )
 }
 

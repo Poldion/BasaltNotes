@@ -1428,6 +1428,17 @@ table.table {
   width: min(380px, 100%);
   padding: 28px;
 }
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login-or::before,
+.login-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
 
 /* ------------------------------------------------ Einbettung */
 .embed-root {

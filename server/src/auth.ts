@@ -164,10 +164,12 @@ export interface UserRow {
   created: string
   updated: string
   last_login: string | null
+  oidc_issuer: string | null
+  oidc_sub: string | null
 }
 
 export const SESSION_COOKIE = 'basalt_session'
-const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._@-]{1,62}$/
+export const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._@-]{1,62}$/
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -192,10 +194,18 @@ export function publicUser(u: UserRow) {
     campaign: u.campaign,
     disabled: !!u.disabled,
     has_password: !!u.password_hash,
+    sso_linked: !!u.oidc_sub,
     created: u.created,
     updated: u.updated,
     last_login: u.last_login,
   }
+}
+
+export interface Session {
+  id: string
+  csrf: string
+  expires: string
+  user: ReturnType<typeof publicUser>
 }
 
 export interface UserInput {
@@ -366,12 +376,17 @@ export class Auth {
 
   // ------------------------------------------------------------ Sitzungen
 
-  async login(username: string, password: string): Promise<{ id: string; csrf: string; expires: string; user: ReturnType<typeof publicUser> }> {
+  async login(username: string, password: string): Promise<Session> {
     const u = this.db.get<UserRow>('SELECT * FROM users WHERE lower(username) = lower(?)', username ?? '')
     // Auch bei unbekanntem Benutzer hashen (gleiche Antwortzeit)
     const ok = u?.password_hash ? await argonVerify(u.password_hash, password ?? '').catch(() => false) : (await argonHash('x').catch(() => ''), false)
     if (!u || !ok) throw new ApiError('unauthorized', 'Benutzername oder Passwort falsch.')
     if (u.disabled) throw new ApiError('unauthorized', 'Dieses Konto ist deaktiviert.')
+    return this.createSession(u)
+  }
+
+  /** Neue Sitzung für ein geprüftes Konto (Passwort oder SSO) */
+  createSession(u: UserRow): Session {
     const id = randomToken(32)
     const csrf = randomToken(24)
     const expires = new Date(Date.now() + this.config.sessionTtlHours * 3600_000).toISOString()
@@ -379,6 +394,51 @@ export class Auth {
     this.db.run('UPDATE users SET last_login = ? WHERE id = ?', nowIso(), u.id)
     this.db.run('DELETE FROM sessions WHERE expires < ?', new Date().toISOString())
     return { id, csrf, expires, user: publicUser(u) }
+  }
+
+  // ------------------------------------------------------------ SSO (OpenID Connect)
+
+  userByOidc(issuer: string, sub: string): UserRow | null {
+    return this.db.get<UserRow>('SELECT * FROM users WHERE oidc_issuer = ? AND oidc_sub = ?', issuer, sub) ?? null
+  }
+
+  userByName(username: string): UserRow | null {
+    return this.db.get<UserRow>('SELECT * FROM users WHERE lower(username) = lower(?)', username) ?? null
+  }
+
+  /** Konto mit dem SSO-Konto verbinden; ein SSO-Konto gehört höchstens zu einem Konto */
+  linkOidc(userId: string, issuer: string, sub: string) {
+    const other = this.userByOidc(issuer, sub)
+    if (other && other.id !== userId) throw new ApiError('conflict', 'Dieses SSO-Konto ist bereits mit einem anderen Konto verbunden.')
+    this.db.run('UPDATE users SET oidc_issuer = ?, oidc_sub = ?, updated = ? WHERE id = ?', issuer, sub, nowIso(), userId)
+  }
+
+  /** Verbindung lösen. Ohne Passwort käme das Konto danach nicht mehr hinein – das darf nur ein Admin (der dann ein Passwort setzt). */
+  unlinkOidc(userId: string, byAdmin = false) {
+    const u = this.getUser(userId)
+    if (!u.oidc_sub) return publicUser(u)
+    if (!u.password_hash && !byAdmin) throw new ApiError('conflict', 'Ohne Passwort kann die SSO-Verbindung nicht gelöst werden – sonst ist keine Anmeldung mehr möglich.')
+    this.db.run('UPDATE users SET oidc_issuer = NULL, oidc_sub = NULL, updated = ? WHERE id = ?', nowIso(), userId)
+    return publicUser(this.getUser(userId))
+  }
+
+  /** Konto beim ersten SSO-Login anlegen (ohne Passwort) */
+  createSsoUser(input: { username: string; display_name?: string | null; role: Role; issuer: string; sub: string }): UserRow {
+    const u = this.insertUser({ username: input.username, display_name: input.display_name ?? null, role: input.role, grants: [] }, null)
+    this.linkOidc(u.id, input.issuer, input.sub)
+    return this.getUser(u.id)
+  }
+
+  /** Rolle aus den Gruppen des Anbieters übernehmen. Der letzte aktive Admin wird nie herabgestuft. */
+  syncAdminRole(u: UserRow, isAdmin: boolean): UserRow {
+    if (isAdmin && u.role !== 'admin') {
+      this.db.run("UPDATE users SET role = 'admin', vaults = ?, grants = NULL, campaign = NULL, updated = ? WHERE id = ?", JSON.stringify('*'), nowIso(), u.id)
+      this.db.run('DELETE FROM sessions WHERE user_id = ?', u.id)
+    } else if (!isAdmin && u.role === 'admin' && this.activeAdmins(u.id) > 0) {
+      this.db.run("UPDATE users SET role = 'member', vaults = '[]', grants = '[]', campaign = NULL, updated = ? WHERE id = ?", nowIso(), u.id)
+      this.db.run('DELETE FROM sessions WHERE user_id = ?', u.id)
+    }
+    return this.getUser(u.id)
   }
 
   logout(sessionId: string) {

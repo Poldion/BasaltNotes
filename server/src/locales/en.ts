@@ -3,6 +3,17 @@
  * (Name, Anzahl …) und wird in der Übersetzung in derselben Reihenfolge wieder eingesetzt.
  */
 export const EN: Record<string, string> = {
+  'SSO ist nicht eingerichtet.': 'SSO is not configured.',
+  'Der Anmeldedienst ist nicht erreichbar.': 'The sign-in service cannot be reached.',
+  'Die SSO-Anmeldung ist abgelaufen oder wurde in einem anderen Browser begonnen. Bitte erneut versuchen.': 'The SSO sign-in expired or was started in another browser. Please try again.',
+  'Der Anmeldedienst hat die Anmeldung abgelehnt.': 'The sign-in service refused the sign-in.',
+  'Die Antwort des Anmeldedienstes konnte nicht geprüft werden.': 'The response of the sign-in service could not be verified.',
+  'Dein SSO-Konto hat keinen Zugang zu BasaltNotes.': 'Your SSO account has no access to BasaltNotes.',
+  'Zu diesem SSO-Konto gibt es kein Konto. Melde dich einmal mit Passwort an und verbinde es in den Einstellungen, oder bitte einen Admin darum.': 'There is no account for this SSO account. Sign in once with your password and connect it in the settings, or ask an admin.',
+  'Der Anmeldedienst liefert keinen gültigen Benutzernamen.': 'The sign-in service did not provide a valid user name.',
+  'Es gibt schon ein Konto mit dem Namen „{x}“. Melde dich damit an und verbinde es in den Einstellungen mit SSO.': 'An account named “{x}” already exists. Sign in with it and connect it to SSO in the settings.',
+  'Dieses SSO-Konto ist bereits mit einem anderen Konto verbunden.': 'This SSO account is already connected to another account.',
+  'Ohne Passwort kann die SSO-Verbindung nicht gelöst werden – sonst ist keine Anmeldung mehr möglich.': 'The SSO connection cannot be removed without a password – signing in would no longer be possible.',
   'Zu viele Anfragen. Bitte in {x} s erneut versuchen.': 'Too many requests. Please try again in {x} s.',
   'Abgebrochen.': 'Cancelled.',
   'access muss eine von {x} sein.': 'access must be one of {x}.',

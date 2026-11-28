@@ -160,6 +160,18 @@ export class Db {
     if (!tokenCols.some((c) => c.name === 'grants')) this.raw.exec('ALTER TABLE tokens ADD COLUMN grants TEXT')
     const userCols = this.raw.prepare('PRAGMA table_info(users)').all() as { name: string }[]
     if (!userCols.some((c) => c.name === 'grants')) this.raw.exec('ALTER TABLE users ADD COLUMN grants TEXT')
+    // Anmeldung über OpenID Connect: Konto ↔ (Anbieter, sub)
+    if (!userCols.some((c) => c.name === 'oidc_sub')) this.raw.exec('ALTER TABLE users ADD COLUMN oidc_issuer TEXT; ALTER TABLE users ADD COLUMN oidc_sub TEXT;')
+    this.raw.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS users_oidc ON users(oidc_issuer, oidc_sub) WHERE oidc_sub IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS oidc_states (
+        state TEXT PRIMARY KEY, browser TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL,
+        return_to TEXT NOT NULL, link_user_id TEXT, app INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS oidc_handoffs (
+        code TEXT PRIMARY KEY, secret TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL
+      );
+    `)
     if (!tokenCols.some((c) => c.name === 'owned_vaults')) this.raw.exec("ALTER TABLE tokens ADD COLUMN owned_vaults TEXT NOT NULL DEFAULT '[]'")
   }
 }

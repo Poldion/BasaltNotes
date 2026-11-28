@@ -96,6 +96,14 @@ Umgebungsvariablen haben Vorrang vor `/data/config.yaml`.
 | `CORS_ORIGINS` | – | Kommagetrennte Ursprünge, die per Browser auf die API dürfen (z. B. das DM-Panel) |
 | `EMBED_ORIGINS` | = `CORS_ORIGINS` | Ursprünge, die BasaltNotes als iframe einbetten dürfen |
 | `AUTH_HEADER` | – | Anmeldung über Reverse-Proxy, z. B. `Remote-User` (Authelia/Authentik). **Nur setzen, wenn der Container ausschließlich über den Proxy erreichbar ist.** Der Benutzer muss in BasaltNotes existieren. |
+| `BASE_URL` | `http://localhost:<PORT>` | Öffentliche Adresse von BasaltNotes, wie sie im Browser geöffnet wird (nötig für SSO) |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | – | Single Sign-On über OpenID Connect (Authentik, Keycloak, Authelia, Zitadel …). SSO ist an, sobald Issuer und Client-ID gesetzt sind; das Secret kann auch aus einer Datei kommen (`OIDC_CLIENT_SECRET_FILE`). Siehe [Single Sign-On](#single-sign-on-oidc) |
+| `OIDC_NAME` | `SSO` | Beschriftung des Knopfs auf der Anmeldeseite („Anmelden mit …“) |
+| `OIDC_AUTO_CREATE` | `false` | Konto bei der ersten SSO-Anmeldung anlegen (Rolle Mitglied ohne Freigaben) |
+| `OIDC_ALLOWED_GROUPS` / `OIDC_ADMIN_GROUPS` | – | Kommagetrennte Gruppen aus dem Claim `groups`: nur diese dürfen sich anmelden / diese werden Admin (und verlieren die Rolle, wenn sie herausfallen) |
+| `OIDC_PASSWORD_LOGIN` | `on` | `hidden`: Die Anmeldeseite zeigt nur den SSO-Knopf; Anmeldung mit Passwort bleibt über „Mit Passwort anmelden“ bzw. `/login?local=1` erreichbar |
+| `OIDC_LINK_BY_USERNAME` | `false` | Bestehende Konten bei gleichem Benutzernamen automatisch verbinden. Nur bei einem Anbieter, bei dem Nutzer ihren Benutzernamen nicht selbst wählen können |
+| `OIDC_SCOPES` / `OIDC_USERNAME_CLAIM` / `OIDC_GROUPS_CLAIM` | `openid profile email` / `preferred_username` / `groups` | Angefragte Scopes und verwendete Claims |
 | `SESSION_TTL_HOURS` | `720` | Gültigkeit einer Anmeldung |
 | `PUID` / `PGID` | `568` / `568` | Benutzer/Gruppe, unter dem die App läuft und dem die Dateien gehören |
 | `UMASK` | `002` | Rechte neu angelegter Dateien |
@@ -144,6 +152,32 @@ Die älteren Rollen **Bearbeiten** (`editor`) und **Lesen** (`viewer`) laufen we
 mit derselben Stufe. Konten mit Administration und Spieler lassen sich auf einzelne Vaults beschränken. Gesperrte Konten und Konten mit geänderten Rechten
 werden sofort abgemeldet. Der letzte Admin kann weder gelöscht noch herabgestuft werden.
 Passwörter werden mit Argon2 gespeichert, Tokens nur als Hash.
+
+### Single Sign-On (OIDC)
+
+BasaltNotes kann Nutzer über jeden OpenID-Connect-Anbieter anmelden (Authorization Code mit PKCE).
+
+1. Beim Anbieter eine OAuth2/OpenID-Anwendung (vertraulicher Client) mit der Rücksprung-Adresse
+   `<BASE_URL>/api/v1/auth/oidc/callback` anlegen, z. B. `https://notes.example.com/api/v1/auth/oidc/callback`.
+   **`BASE_URL` muss die Adresse sein, die Nutzer im Browser öffnen.**
+2. `OIDC_ISSUER` (bei Authentik z. B. `https://auth.example.com/application/o/basaltnotes/`), `OIDC_CLIENT_ID`,
+   `OIDC_CLIENT_SECRET` und optional `OIDC_NAME` setzen. Der Server muss den Issuer erreichen.
+3. Auf der Anmeldeseite erscheint „Anmelden mit …“.
+
+Konten werden über den Claim `sub` des Anbieters verbunden; eine Umbenennung beim Anbieter ändert also nichts.
+So kommt ein Konto zu SSO:
+
+- **Bestehendes Konto:** einmal mit Passwort anmelden, dann *Einstellungen → Anmeldung über …* → *Verbinden*.
+- **Neue Nutzer:** Mit `OIDC_AUTO_CREATE=true` entsteht das Konto bei der ersten Anmeldung (Rolle Mitglied ohne
+  Freigaben – ein Admin gibt danach Notizbücher frei). Ein schon vorhandener Benutzername wird nie still übernommen.
+- `OIDC_LINK_BY_USERNAME=true` verbindet Konten mit gleichem Benutzernamen automatisch (nur bei vertrauenswürdigem Anbieter).
+
+Admins sehen in der Benutzerliste ein „SSO“-Kennzeichen und können die Verbindung lösen. Über SSO angelegte Konten
+haben kein Passwort und können die Verbindung nicht selbst lösen. Die Anmeldung mit Passwort bleibt als
+Notfall-Zugang, auch mit `OIDC_PASSWORD_LOGIN=hidden`. API-Tokens (Apps, CalDAV, Skripte) sind nicht betroffen. Die
+Android-App öffnet den Anbieter im Browser des Handys (dort funktionieren Passwortmanager und Passkeys); danach gibt der
+Browser die Anmeldung mit einem Einmal-Code (`basaltnotes://sso`) an die App zurück, den nur die App einlösen kann,
+die die Anmeldung begonnen hat.
 
 ---
 
@@ -314,6 +348,7 @@ Zertifizierungsstellen gehen auch), danach meldest du dich wie gewohnt an. Wechs
 - **Touch:** Leiste über der Tastatur (Formatieren, Wiki-Link öffnen, Datei anhängen, Suchen, Rückgängig), ⋮ im Dateibaum für Umbenennen, Verschieben und Löschen, im Graph mit zwei Fingern zoomen.
 - **Updates:** Einmal am Tag fragt die App bei den GitHub-Releases nach einer neuen Version und bietet sie zur Installation an (auch von Hand: Einstellungen → Android-App). Das ist die einzige Verbindung außer zu deinem Server. Die erste Installation kommt als APK vom [Release](https://github.com/Poldion/BasaltNotes/releases).
 - **Offline-Lesen** geht nur über https, das ist eine Vorgabe von Android.
+- **Single Sign-On:** Hat der Server [SSO](#single-sign-on-oidc), öffnet „Anmelden mit …“ den Anbieter im Browser des Handys und kehrt danach in die App zurück.
 - Die App braucht einen Server ab der Version, die sie mitbringt. Ältere Server laufen ohne Teilen und ohne Downloads aus der App.
 
 Bauen: siehe [`android/README.md`](../android/README.md).
@@ -473,6 +508,7 @@ Die maschinenlesbare Beschreibung (OpenAPI 3) liefert der Server unter **`GET /a
 | `?token=<token>` | Wo keine Header möglich sind: `EventSource`, Bilder, iframe-Einbettungen |
 | Session-Cookie `basalt_session` | Web-Oberfläche. Schreibende Aufrufe brauchen zusätzlich `X-CSRF-Token` (aus Login bzw. `/auth/me`). |
 | Proxy-Header (`AUTH_HEADER`) | Optional, z. B. `Remote-User` von Authelia/Authentik |
+| Single Sign-On (OIDC) | Optional, Anmeldung im Browser, danach Session-Cookie (siehe [Single Sign-On](#single-sign-on-oidc)) |
 
 Ohne Anmeldung erreichbar: `GET /health`, `POST /auth/login`, `GET /openapi.json`.
 
@@ -543,6 +579,12 @@ hat weitere Rechte oder Freigaben. Wird das Vault gelöscht, endet die Zuordnung
 | POST | `/auth/logout` | angemeldet | Abmelden |
 | GET | `/auth/me` | angemeldet | `{kind, name, user_id, display_name, role, vaults, scopes, visibility, campaign, csrf, embed_origins, roles}` |
 | POST | `/auth/password` | Benutzerkonto | Eigenes Passwort ändern `{current, new}` (andere Sitzungen werden beendet) |
+| GET | `/auth/oidc` | – | SSO für die Anmeldeseite `{enabled, name, password_login}` |
+| POST | `/auth/oidc/start` | – | SSO beginnen `{return_to?, link?, app?}` → `{url}` (im Browser öffnen). `link: true` verbindet das angemeldete Konto (braucht `X-CSRF-Token`). `app: true` (Android-App): kein Cookie, stattdessen `app_secret` |
+| GET | `/auth/oidc/callback` | – | Rücksprung vom Anbieter; leitet zur Oberfläche weiter, bei der App eine Seite, die `basaltnotes://sso?code=…` öffnet |
+| POST | `/auth/oidc/app` | – | Android-App: `{code, secret}` einmal innerhalb von 2 Minuten einlösen → setzt das Sitzungs-Cookie, liefert `{return_to, linked}` |
+| DELETE | `/auth/oidc/link` | Benutzerkonto | Eigene SSO-Verbindung lösen (nur mit Passwort) |
+| GET | `/auth/account` | Benutzerkonto | `{has_password, sso_linked, sso}` |
 
 ### Benutzer
 

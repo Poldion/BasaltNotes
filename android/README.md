@@ -4,7 +4,7 @@ A thin native app around the web interface of your own BasaltNotes server. The i
 it always matches the server's version and contains every enabled plugin, without plugin authors doing anything.
 
 Native parts: choosing the server, sharing from other apps, file picker, downloads, clipboard over http, back button,
-system bars, error screen.
+system bars, error screen, single sign-on (opens the provider in the browser, returns via `basaltnotes://sso`).
 
 ## Build
 

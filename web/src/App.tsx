@@ -4,7 +4,7 @@ import { api, getToken, type Me } from './lib/api'
 import { useApp } from './lib/state'
 import { Spinner } from './lib/ui'
 import { Layout } from './components/Layout'
-import { LoginPage } from './pages/LoginPage'
+import { LoginPage, SsoReturn } from './pages/LoginPage'
 import { VaultHome } from './pages/VaultHome'
 import { VaultOverview } from './pages/VaultOverview'
 import { NotePage } from './pages/NotePage'
@@ -99,6 +99,7 @@ export function App() {
     <>
       <Routes>
         <Route path="/login" element={<Navigate to="/" replace />} />
+        <Route path="/sso" element={<SsoReturn />} />
         <Route path="/" element={<Layout />}>
           <Route index element={<VaultOverview />} />
         </Route>

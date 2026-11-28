@@ -38,6 +38,14 @@ class NativeBridge {
         activity.runOnUiThread(activity::checkUpdates);
     }
 
+    /** SSO-Anmeldung im Browser des Geräts; zurück kommt sie über basaltnotes://sso */
+    @JavascriptInterface
+    public void openSso(String url) {
+        Uri uri = Uri.parse(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) return;
+        activity.runOnUiThread(() -> activity.openSso(uri));
+    }
+
     @JavascriptInterface
     public void changeServer() {
         activity.runOnUiThread(activity::openConnect);

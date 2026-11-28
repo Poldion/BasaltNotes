@@ -1,8 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, type Me } from '../lib/api'
 import { useApp } from '../lib/state'
 import { lang, LANGS, setLang, tr } from '../lib/i18n'
+import { appSsoParams, beginSso, finishAppSso, ssoAvailable } from '../lib/sso'
+
+interface SsoInfo {
+  enabled: boolean
+  name: string | null
+  password_login: 'on' | 'hidden'
+}
+
 
 export function LoginPage() {
   const { setMe, refreshVaults } = useApp()
@@ -18,6 +26,60 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
+  const [sso, setSso] = useState<SsoInfo | null>(null)
+  const [showPassword, setShowPassword] = useState(() => new URLSearchParams(location.search).has('local'))
+
+  // SSO verfügbar? Fehler vom Rücksprung anzeigen und aus der Adresse nehmen
+  useEffect(() => {
+    if (ssoAvailable) api<SsoInfo>('/auth/oidc').then(setSso).catch(() => setSso(null))
+    // Rücksprung in die Android-App: Code einlösen
+    const fromApp = appSsoParams()
+    if (fromApp) {
+      history.replaceState(history.state, '', '/login')
+      if (fromApp.error) setError(fromApp.error)
+      else if (fromApp.code) {
+        setBusy(true)
+        finishAppSso(fromApp.code)
+          .then((r) => signedIn(r.return_to))
+          .catch((err) => setError((err as Error).message))
+          .finally(() => setBusy(false))
+      }
+      return
+    }
+    const params = new URLSearchParams(location.search)
+    const ssoError = params.get('sso_error')
+    if (ssoError) {
+      setError(ssoError)
+      params.delete('sso_error')
+      const rest = params.toString()
+      history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}`)
+    }
+  }, [])
+
+  const from = () => {
+    const f = (location.state as any)?.from ?? `${location.pathname}${location.search}`
+    return f && !f.startsWith('/login') && !f.startsWith('/sso') ? f : '/'
+  }
+
+  const signedIn = async (target: string) => {
+    const me = await api<Me>('/auth/me')
+    setMe(me)
+    await refreshVaults()
+    navigate(target, { replace: true })
+  }
+
+  const startSso = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await beginSso(from())
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      // In der App bleibt die Seite stehen, während der Browser offen ist
+      setBusy(false)
+    }
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -30,18 +92,18 @@ export function LoginPage() {
       } catch {
         // ignorieren
       }
-      const me = await api<Me>('/auth/me')
-      setMe(me)
-      await refreshVaults()
       // Direkt aufgerufene Seite (z. B. Teilen aus einer anderen App) nach der Anmeldung wieder öffnen
-      const from = (location.state as any)?.from ?? `${location.pathname}${location.search}`
-      navigate(from && from !== '/login' ? from : '/', { replace: true })
+      await signedIn(from())
     } catch (err) {
       setError((err as Error).message)
     } finally {
       setBusy(false)
     }
   }
+
+  const ssoOn = !!sso?.enabled
+  // Passwortformular: immer ohne SSO; bei „hidden“ nur auf Wunsch (Notfall-Zugang, auch über /login?local=1)
+  const passwordForm = !ssoOn || sso!.password_login !== 'hidden' || showPassword
 
   return (
     <div className="login">
@@ -54,6 +116,14 @@ export function LoginPage() {
           </div>
         </div>
         {error && <div className="banner danger">{error}</div>}
+        {ssoOn && (
+          <button type="button" className={`btn${passwordForm ? '' : ' primary'}`} disabled={busy} onClick={startSso}>
+            {tr('Anmelden mit {name}', { name: sso!.name })}
+          </button>
+        )}
+        {ssoOn && passwordForm && <div className="login-or small faint">{tr('oder mit Passwort')}</div>}
+        {passwordForm && (
+          <>
         <label className="field">
           <span>{tr('Benutzername')}</span>
           <input className="input" autoComplete="username" autoFocus={!username} value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -65,9 +135,18 @@ export function LoginPage() {
         <button className="btn primary" disabled={busy || !password || !username}>
           {busy ? tr('Anmelden …') : tr('Anmelden')}
         </button>
-        <p className="small faint" style={{ margin: 0 }}>
-          {tr('Erster Start: Benutzer')}{' '}<code>admin</code>{tr(', Passwort aus')}{' '}<code>ADMIN_PASSWORD</code> {tr('oder aus dem Container-Log. Weitere Konten legt ein Admin unter Einstellungen → Benutzer an.')}
-        </p>
+        {!ssoOn && (
+          <p className="small faint" style={{ margin: 0 }}>
+            {tr('Erster Start: Benutzer')}{' '}<code>admin</code>{tr(', Passwort aus')}{' '}<code>ADMIN_PASSWORD</code> {tr('oder aus dem Container-Log. Weitere Konten legt ein Admin unter Einstellungen → Benutzer an.')}
+          </p>
+        )}
+          </>
+        )}
+        {!passwordForm && (
+          <button type="button" className="btn small ghost" style={{ alignSelf: 'center' }} onClick={() => setShowPassword(true)}>
+            {tr('Mit Passwort anmelden')}
+          </button>
+        )}
         <div className="row small" style={{ justifyContent: 'flex-end', gap: 8 }}>
           {LANGS.map((l) => (
             <button key={l.id} type="button" className={`btn small ghost${l.id === lang ? ' primary' : ''}`} onClick={() => l.id !== lang && setLang(l.id)}>
@@ -78,4 +157,26 @@ export function LoginPage() {
       </form>
     </div>
   )
+}
+
+/** Rücksprung in die App, während man angemeldet ist (z. B. „Mit … verbinden“ in den Einstellungen) */
+export function SsoReturn() {
+  const { setMe, refreshVaults } = useApp()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const p = appSsoParams()
+    if (!p?.code) {
+      navigate(p?.error ? `/settings?sso_error=${encodeURIComponent(p.error)}` : '/', { replace: true })
+      return
+    }
+    finishAppSso(p.code)
+      .then(async (r) => {
+        setMe(await api<Me>('/auth/me'))
+        await refreshVaults()
+        navigate(r.linked ? `${r.return_to}${r.return_to.includes('?') ? '&' : '?'}sso=linked` : r.return_to, { replace: true })
+      })
+      .catch((err) => navigate(`/settings?sso_error=${encodeURIComponent((err as Error).message)}`, { replace: true }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
 }
