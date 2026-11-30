@@ -743,7 +743,7 @@ function WebhooksCard() {
 interface Account {
   has_password: boolean
   sso_linked: boolean
-  sso: { name: string } | null
+  sso: { name: string; base_url?: string } | null
 }
 
 /** Eigenes Konto: SSO verbinden/lösen und Passwort ändern */
@@ -772,6 +772,11 @@ function PasswordCard() {
   }, [userId])
   if (!userId) return null
   const link = async () => {
+    // Verbinden geht nur unter der Adresse des Servers (dort muss man angemeldet sein)
+    if (!nativeApp && account?.sso?.base_url && account.sso.base_url !== location.origin) {
+      window.location.assign(`${account.sso.base_url}/settings`)
+      return
+    }
     try {
       await beginSso('/settings', true)
     } catch (e) {

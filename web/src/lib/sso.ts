@@ -26,6 +26,21 @@ export async function beginSso(returnTo: string, link = false): Promise<void> {
   window.location.assign(r.url)
 }
 
+/**
+ * SSO funktioniert im Browser nur unter der Adresse, die der Server als BASE_URL kennt (Rücksprung und Cookies hängen
+ * an ihr). Wer BasaltNotes unter einer anderen Adresse geöffnet hat (IP, anderer Name), wechselt vorher dorthin.
+ * Liefert die Adresse zum Wechseln oder null, wenn alles passt. Die App braucht das nicht (kein Browser-Cookie).
+ */
+export function ssoElsewhere(baseUrl: string | null | undefined, path: string): string | null {
+  if (nativeApp || !baseUrl || baseUrl === location.origin) return null
+  return `${baseUrl}/login?sso=start&return_to=${encodeURIComponent(path)}`
+}
+
+/** Nur Pfade dieser Seite als Ziel nach der Anmeldung */
+export function safePath(value: string | null | undefined): string | null {
+  return value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : null
+}
+
 /** Code aus dem Rücksprung einlösen; setzt das Sitzungs-Cookie */
 export async function finishAppSso(code: string): Promise<{ return_to: string; linked: boolean }> {
   let secret = ''

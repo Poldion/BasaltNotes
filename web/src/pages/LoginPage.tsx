@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api, type Me } from '../lib/api'
 import { useApp } from '../lib/state'
 import { lang, LANGS, setLang, tr } from '../lib/i18n'
-import { appSsoParams, beginSso, finishAppSso, ssoAvailable } from '../lib/sso'
+import { appSsoParams, beginSso, finishAppSso, safePath, ssoAvailable, ssoElsewhere } from '../lib/sso'
 
 interface SsoInfo {
   enabled: boolean
   name: string | null
   password_login: 'on' | 'hidden'
+  base_url?: string | null
 }
 
 
@@ -31,7 +32,16 @@ export function LoginPage() {
 
   // SSO verfügbar? Fehler vom Rücksprung anzeigen und aus der Adresse nehmen
   useEffect(() => {
-    if (ssoAvailable) api<SsoInfo>('/auth/oidc').then(setSso).catch(() => setSso(null))
+    const params0 = new URLSearchParams(location.search)
+    // Von einer anderen Adresse hierher gewechselt (ssoElsewhere): Anmeldung gleich weiterführen
+    const autoStart = params0.get('sso') === 'start'
+    if (ssoAvailable)
+      api<SsoInfo>('/auth/oidc')
+        .then((info) => {
+          setSso(info)
+          if (autoStart && info.enabled) void startSso(safePath(params0.get('return_to')) ?? '/', info)
+        })
+        .catch(() => setSso(null))
     // Rücksprung in die Android-App: Code einlösen
     const fromApp = appSsoParams()
     if (fromApp) {
@@ -58,7 +68,8 @@ export function LoginPage() {
 
   const from = () => {
     const f = (location.state as any)?.from ?? `${location.pathname}${location.search}`
-    return f && !f.startsWith('/login') && !f.startsWith('/sso') ? f : '/'
+    if (f?.startsWith('/login')) return safePath(new URLSearchParams(location.search).get('return_to')) ?? '/'
+    return f && !f.startsWith('/sso') ? f : '/'
   }
 
   const signedIn = async (target: string) => {
@@ -68,11 +79,17 @@ export function LoginPage() {
     navigate(target, { replace: true })
   }
 
-  const startSso = async () => {
+  const startSso = async (target = from(), info = sso) => {
+    // Falsche Adresse: erst zur Adresse des Servers, dort geht es automatisch weiter
+    const elsewhere = ssoElsewhere(info?.base_url, target)
+    if (elsewhere) {
+      window.location.assign(elsewhere)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      await beginSso(from())
+      await beginSso(target)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -117,7 +134,7 @@ export function LoginPage() {
         </div>
         {error && <div className="banner danger">{error}</div>}
         {ssoOn && (
-          <button type="button" className={`btn${passwordForm ? '' : ' primary'}`} disabled={busy} onClick={startSso}>
+          <button type="button" className={`btn${passwordForm ? '' : ' primary'}`} disabled={busy} onClick={() => void startSso()}>
             {tr('Anmelden mit {name}', { name: sso!.name })}
           </button>
         )}
@@ -179,4 +196,10 @@ export function SsoReturn() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return null
+}
+
+/** /login, während man schon angemeldet ist (z. B. nach dem Adresswechsel für SSO): zum gewünschten Ziel */
+export function LoggedInLogin() {
+  const target = safePath(new URLSearchParams(location.search).get('return_to')) ?? '/'
+  return <Navigate to={target} replace />
 }

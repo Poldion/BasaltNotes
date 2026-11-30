@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.29.1] – 2026-11-30
+
+### Fixed
+
+- Single sign-on when BasaltNotes was opened under a different address than `BASE_URL` (IP address, another host
+  name): the sign-in failed with “expired or started in another browser” and the page you wanted was lost. The
+  sign-in page now switches to the `BASE_URL` address first and continues there, back to the same page.
+
 ## [0.29.0] – 2026-11-28
 
 ### Added

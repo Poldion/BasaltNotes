@@ -11,9 +11,10 @@ const COOKIE_PATH = '/api/v1/auth/oidc'
 export const registerOidc: Register = (app: FastifyInstance, s: Services) => {
   const oidc = s.oidc!
 
-  app.get('/auth/oidc', { schema: { tags: T.system, summary: 'SSO-Einstellungen für die Anmeldeseite {enabled, name, password_login}' } }, async () => {
+  app.get('/auth/oidc', { schema: { tags: T.system, summary: 'SSO-Einstellungen für die Anmeldeseite {enabled, name, password_login, base_url}' } }, async () => {
     const c = oidc.settings
-    return c ? { enabled: true, name: c.name, password_login: c.passwordLogin } : { enabled: false, name: null, password_login: 'on' }
+    // base_url: SSO klappt nur unter dieser Adresse (Rücksprung und Cookie) – die Oberfläche wechselt bei Bedarf dorthin
+    return c ? { enabled: true, name: c.name, password_login: c.passwordLogin, base_url: new URL(s.config.baseUrl).origin } : { enabled: false, name: null, password_login: 'on', base_url: null }
   })
 
   app.post(
@@ -116,7 +117,7 @@ export const registerOidc: Register = (app: FastifyInstance, s: Services) => {
     const p = req.principal!
     if (!p.userId) throw new ApiError('forbidden', 'Nur für angemeldete Benutzer.')
     const u = publicUser(s.auth.getUser(p.userId))
-    return { has_password: u.has_password, sso_linked: u.sso_linked, sso: oidc.settings ? { name: oidc.settings.name } : null }
+    return { has_password: u.has_password, sso_linked: u.sso_linked, sso: oidc.settings ? { name: oidc.settings.name, base_url: new URL(s.config.baseUrl).origin } : null }
   })
 }
 

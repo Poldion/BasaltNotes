@@ -135,7 +135,7 @@ async function me(session: string) {
 describe('Anmeldung über OpenID Connect', () => {
   it('Anmeldeseite erfährt, ob SSO an ist', async () => {
     const r = await ctx.app.inject({ method: 'GET', url: `${A}/auth/oidc` })
-    expect(r.json()).toEqual({ enabled: true, name: 'PoldLab', password_login: 'on' })
+    expect(r.json()).toEqual({ enabled: true, name: 'PoldLab', password_login: 'on', base_url: 'http://basalt.test' })
   })
 
   it('Neues Konto beim ersten Login, Gruppen aus UserInfo, Rücksprung zur Seite', async () => {
