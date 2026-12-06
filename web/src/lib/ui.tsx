@@ -257,4 +257,5 @@ export const OP_LABELS: Record<string, string> = {
   delete: tr('Löschen'),
   remove_block: tr('Bereich entfernt'),
   link_mentions: tr('Verknüpfen'),
+  edit_note: tr('Bearbeiten'),
 }

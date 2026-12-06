@@ -1125,6 +1125,9 @@ export class Curator {
       case 'link_mentions':
         after = composeNote(p.fmText, this.linkedBody(v, note.id, p.body, op.links ?? []).body)
         break
+      case 'edit_note':
+        after = composeNote(p.fmText, op.body ?? p.body)
+        break
     }
     return { path: note.path, before: note.raw, after }
   }
@@ -1211,6 +1214,15 @@ export class Curator {
         const r = this.linkedBody(v, note.id, p.body, op.links ?? [])
         if (!r.linked.length) return { skipped: 'nichts mehr zu verknüpfen' }
         await v.replaceNote(note.id, { raw: composeNote(p.fmText, r.body) }, note.version, wo)
+        return { updated: note.id }
+      }
+      case 'edit_note': {
+        const note = op.note_id ? v.readNote(op.note_id) : null
+        if (!note) throw notFound('Notiz')
+        // Wurde die Notiz seit dem Vorschlag geändert, würde das Übernehmen diese Änderungen überschreiben
+        if (op.base_version && op.base_version !== note.version) throw new ApiError('conflict', 'Die Notiz wurde seit dem Vorschlag geändert. Bitte den Vorschlag neu erstellen lassen.')
+        const p = parseNote(note.raw)
+        await v.replaceNote(note.id, { raw: composeNote(p.fmText, op.body ?? p.body) }, note.version, wo)
         return { updated: note.id }
       }
     }
@@ -1694,6 +1706,8 @@ export function proposalTitle(op: Operation): string {
       return `Löschen: ${t}`
     case 'link_mentions':
       return `Verknüpfen in ${t}: ${(op.links ?? []).join(', ')}`
+    case 'edit_note':
+      return `Bearbeiten: ${t}`
   }
   return t
 }

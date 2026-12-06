@@ -30,6 +30,8 @@ import { registerCurator } from './routes/curator.js'
 import { registerSystem } from './routes/system.js'
 import { registerOidc } from './routes/oidc.js'
 import { Oidc } from './oidc.js'
+import { HelpService } from './chat/help.js'
+import { EditService } from './chat/edit.js'
 import { registerChat } from './routes/chat.js'
 import { PluginManager } from './plugins/manager.js'
 import { ChatService } from './chat/chat.js'
@@ -78,7 +80,11 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   const inbox = new Inbox(db, vaults, curator, jobs, events, () => !!config.features?.curator)
   const chat = new ChatService(db, vaults, llm, config)
   const oidc = new Oidc(db, auth, config)
-  const services: Services = { config, db, events, vaults, search, auth, jobs, webhooks, llm, curator, inbox, chat, oidc, version: readVersion() }
+  // Handbuch für die Hilfe im Chat (im Image unter /app/docs)
+  const docsDir = process.env.DOCS_DIR ?? path.resolve(here, '..', '..', 'docs')
+  const help = new HelpService(llm, config, fs.existsSync(docsDir) ? docsDir : null)
+  const edit = new EditService(db, vaults, llm, curator, events, config)
+  const services: Services = { config, db, events, vaults, search, auth, jobs, webhooks, llm, curator, inbox, chat, oidc, help, edit, version: readVersion() }
   // Plugins (mitgeliefert und unter /data/plugins) – Server-Module werden jetzt geladen
   const plugins = new PluginManager(services)
   await plugins.load()

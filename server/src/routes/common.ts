@@ -1,4 +1,6 @@
 import type { Oidc } from '../oidc.js'
+import type { HelpService } from '../chat/help.js'
+import type { EditService } from '../chat/edit.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { AppConfig } from '../config.js'
 import type { Auth, Scope } from '../auth.js'
@@ -34,6 +36,8 @@ export interface Services {
   chat: ChatService
   plugins?: PluginManager
   oidc?: Oidc
+  help?: HelpService
+  edit?: EditService
   version: string
 }
 
@@ -113,6 +117,7 @@ const AREA_READ = new Set([
   'GET /plugins',
   'POST /vaults/:vault/chat',
   'POST /vaults/:vault/chat/context',
+  'POST /help/chat',
   'GET /health',
   'GET /auth/me',
   'GET /openapi.json',

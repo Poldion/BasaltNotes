@@ -54,6 +54,8 @@ export type OpKind =
   | 'update_quest'
   | 'delete'
   | 'link_mentions'
+  /** Aus dem Chat: neuer Text der Notiz (ohne Frontmatter) */
+  | 'edit_note'
 
 export interface BlockSpec {
   key: string
@@ -91,6 +93,10 @@ export interface Operation {
   other_title?: string
   // link_mentions: Titel der Notizen, die verlinkt werden
   links?: string[]
+  // edit_note: neuer Text, Stand der Notiz beim Vorschlag und der Auftrag dazu
+  body?: string
+  base_version?: string
+  instruction?: string
 }
 
 export interface Resolution {

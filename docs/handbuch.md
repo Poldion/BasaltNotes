@@ -39,6 +39,123 @@ und lässt sich parallel in Obsidian öffnen.
 
 ---
 
+## Bedienung
+
+Dieses Kapitel beschreibt die tägliche Arbeit in der Oberfläche. Manche Punkte brauchen Schreibrecht im Notizbuch
+oder eingeschaltete KI-Funktionen; das steht jeweils dabei.
+
+### Notizen anlegen
+
+- **+** neben „Dateien“ in der Seitenleiste oder <kbd>Alt</kbd>+<kbd>N</kbd> öffnet **Neue Notiz**: Titel, Typ (bestimmt
+  Vorlage, Eigenschaften und Standardordner), bei Kampagnen-Typen die Kampagne, optional ein Ordner → **Anlegen**.
+- Im Dateibaum bei einem Ordner **Neue Notiz hier** – der Ordner ist dann schon eingetragen.
+- **Schnellöffner** (<kbd>Strg</kbd>+<kbd>O</kbd> oder in der Seitenleiste): Titel tippen; gibt es ihn noch nicht,
+  bietet er **„Titel“ anlegen** an.
+- **Heute** in der Seitenleiste öffnet den Tagebuch-Eintrag des Tages oder legt ihn an (in Notizbüchern mit Typ Tagebuch).
+- Ein Klick auf einen noch nicht vorhandenen `[[Link]]` legt die Notiz ebenfalls an.
+- **Vorlagen** pflegt man unter Vault-Einstellungen → **Vorlagen**; Platzhalter `{{title}}`, `{{date}}`,
+  `{{campaign}}`, `{{type}}`. Welche Vorlage gilt, bestimmt der Typ.
+
+### Schreiben und Ansichten
+
+- Oben in der Notiz: **Bearbeiten**, **Geteilt** (Editor und Vorschau nebeneinander) und **Lesen**. Die Wahl bleibt
+  gespeichert. **&lt;/&gt;** zeigt die Rohdatei mit Frontmatter.
+- Gespeichert wird automatisch etwa eine Sekunde nach dem Tippen, sofort mit <kbd>Strg</kbd>+<kbd>S</kbd>. Der Status
+  steht daneben (Gespeichert, Ungespeichert, Speichert …).
+- Hat jemand die Notiz inzwischen woanders geändert, erscheint ein Hinweis mit **Neu laden (eigene Änderungen
+  verwerfen)** oder **Meine Version speichern**.
+- Kürzel im Editor: <kbd>Strg</kbd>+<kbd>B</kbd> fett, <kbd>Strg</kbd>+<kbd>I</kbd> kursiv, <kbd>Strg</kbd>+<kbd>K</kbd>
+  macht die Auswahl zum `[[Link]]`, <kbd>Strg</kbd>+Klick öffnet einen Link.
+- **Bilder und Dateien** einfügen oder in den Editor ziehen, oder **📎 Datei anhängen** in der Werkzeugleiste.
+- **Checklisten:** **☐ Aufgabe** fügt `- [ ] ` ein; in der Leseansicht lassen sich die Kästchen abhaken.
+- **Titel ändern:** im Titelfeld oben; beim Verlassen des Feldes wird umbenannt und alle Links auf die Notiz werden angepasst.
+
+### Eigenschaften und Typen
+
+Über dem Text klappt **Eigenschaften** auf: dort den **Typ** wechseln und die Felder des Typs ausfüllen (Listen, Daten,
+Auswahlfelder, Links mit Vorschlägen). Eigene Felder über **Neue Eigenschaft** → **Hinzufügen**, entfernen mit ✕.
+Eigene Typen mit Feldern, Ordner und Vorlage legt man unter Vault-Einstellungen → Typen an.
+
+### Verlinken
+
+- `[[` im Editor schlägt Titel und Aliasse vor.
+- Rechts neben der Notiz stehen **Erwähnt in** (Backlinks mit Textstelle) und **Ausgehende Links**. Links auf noch
+  nicht vorhandene Notizen erscheinen als **+ Titel** – ein Klick legt sie an.
+- **⋯ → Erwähnungen verknüpfen …** macht die erste Erwähnung anderer Notizen (Titel, Aliasse) zum Link – mit Vorschau,
+  ohne KI.
+- Umbenennen (Titelfeld oder Dateibaum) passt alle Links automatisch an.
+
+### Das Notizmenü ⋯
+
+Oben rechts in der Notiz: **Erwähnungen verknüpfen …**, **Durch Kurator laufen lassen …** (mit KI-Kurator),
+**Fragen zu dieser Notiz …** und **Mit KI verbessern …** (mit KI-Chat), **Wiki-Link kopieren**, **Einbett-Link kopieren**,
+**Als Markdown herunterladen**, **Neu laden** und **In den Papierkorb**.
+
+### Dateien und Ordner
+
+Im Dateibaum (am Rechner beim Darüberfahren, am Handy über **⋮**): bei Ordnern **Neue Notiz hier**, **Unterordner**,
+**Umbenennen**, **Löschen** (Notizen darin gehen in den Papierkorb); bei Notizen **Umbenennen**, **Verschieben** und
+**Löschen**. Notizen lassen sich auch per Ziehen auf einen Ordner verschieben. **+ Ordner** steht unter dem Baum.
+Das Notizbuch (Vault) wechselt man oben in der Seitenleiste; Admins legen dort über **+ Neuer Vault …** weitere an
+(Arten: Frei, Alltag, mit Plugin auch D&D-Kampagnen).
+
+### Versionen, Änderungen rückgängig machen, gelöschte Notizen (Papierkorb)
+
+- **Frühere Fassung einer Notiz:** rechts im Bereich **Verlauf** auf **anzeigen**, eine Version wählen – es öffnet
+  sich der Vergleich mit **Diese Version wiederherstellen**. So lässt sich jede Änderung zurücknehmen, auch die des
+  Kurators oder aus dem Chat.
+- **Gelöschte Notizen:** Papierkorb-Symbol unten in der Seitenleiste → **Wiederherstellen**. **Papierkorb leeren**
+  dürfen nur Verwalter des Notizbuchs; auch danach bleibt der alte Stand im git-Verlauf.
+- **Kurator-Läufe** nimmt man unter **Kurator-Protokoll** mit **Lauf rückgängig machen** zurück.
+
+### Notizen teilen und gemeinsam arbeiten
+
+- **Weitere Personen:** Ein Admin legt unter Einstellungen → **Benutzer** Konten an – **Administration**, **Mitglied**
+  (je Notizbuch eine Stufe von „nur lesen“ bis „Verwalten“, optional nur ein Bereich wie eine Kampagne oder Ordner)
+  oder **Spieler** (sieht nur, was für Spieler sichtbar ist). Mit eingerichtetem SSO melden sie sich über das
+  gemeinsame Konto an.
+- **Link an jemanden mit Konto schicken:** einfach die Adresse der Notiz aus dem Browser kopieren; nach der
+  Anmeldung landet man direkt bei der Notiz.
+- **Wiki-Link kopieren** (`[[Titel]]`) ist für Verweise innerhalb der Notizen gedacht.
+- **Ohne Konto ansehen lassen:** Auf der Kampagnenseite (D&D-Plugin) erzeugt ein Admin über **Spieler-Link …** einen
+  Nur-Lesen-Link auf die Spieler-Sicht der Kampagne; widerrufen unter Einstellungen → API-Tokens.
+- **In andere Seiten einbetten:** **Einbett-Link kopieren** liefert eine iframe-Adresse; Anmeldung über dieselbe
+  Domain oder ein Embed-Token (siehe API-Referenz).
+- **Als Datei weitergeben:** **⋯ → Als Markdown herunterladen**, das ganze Notizbuch über Vault-Einstellungen →
+  **Export (ZIP)**.
+- Bereiche nur für die Spielleitung: Notizen mit `visibility: players` sehen Spieler, Abschnitte mit „(DM)“ in der
+  Überschrift und DM-Bereiche nicht.
+
+### Suchen
+
+**Suche** (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd>) durchsucht Volltext, Titel und Aliasse, mit Filtern nach
+Typ, Kampagne und Tag; ohne Suchtext auch nach Eigenschaften („Eigenschaft enthält …“). Zum schnellen Öffnen einer
+Notiz nach Namen ist der **Schnellöffner** (<kbd>Strg</kbd>+<kbd>O</kbd>) da. Strukturierte Abfragen gibt es über die
+API (`POST /vaults/{vault}/query`).
+
+### Graph, Kalender, Eingang
+
+- **Graph:** alle Notizen und ihre Verbindungen. Typen über die Chips oben ein- und ausblenden, mit dem Mausrad bzw.
+  zwei Fingern zoomen, Punkte ziehen, Klick öffnet die Notiz; beim Zeigen auf einen Punkt leuchten seine Verbindungen auf.
+- **Kalender** (Plugin): Monats- und Listenansicht, **+ Termin** oder Doppelklick auf einen Tag; Anbindung an
+  Kalender-Apps und Home Assistant per CalDAV unter Einstellungen.
+- **Eingang** und **Vorschläge** (mit KI-Kurator): Texte und Dokumente einliefern, der Kurator sortiert sie ein;
+  Vorschläge annehmen, bearbeiten oder ablehnen. Siehe [KI-Kurator](#ki-kurator).
+
+### Sprache, Design, Passwort
+
+Unten in der Seitenleiste: **DE/EN** wechselt die Sprache, das Symbol daneben das Design (Automatisch → Dunkel → Hell).
+Das eigene Passwort ändert man unter Einstellungen → **Passwort ändern**; dort steht auch die Verbindung mit SSO.
+Die Tastenkürzel listet Einstellungen → **Schnittstellen**.
+
+### Am Handy
+
+Bis 900 px Breite hat die Seitenleiste zwei Reiter, **Dateien** und **Menü**; geöffnet wird sie über **☰**, die Lupe
+oben öffnet den Schnellöffner. Beim Schreiben steht über der Tastatur eine Leiste mit Formatierung, Link öffnen,
+Aufgabe, Datei anhängen, Suchen sowie Rückgängig und Wiederholen. Zur Android-App siehe [Android-App](#android-app).
+
+---
+
 ## Installation auf TrueNAS SCALE
 
 Das fertige Image liegt auf Docker Hub: **`poldion/basaltnotes`**.
@@ -248,6 +365,34 @@ Findet sich nichts, antwortet BasaltNotes direkt, ohne das LLM zu fragen. Unter 
 auf Wunsch genau der Text, den das LLM bekommen hat. Spieler-Konten sehen nur, was für Spieler freigegeben ist
 (ohne DM-Bereiche und Abschnitte mit „(DM)“ in der Überschrift). Läuft gerade der Kurator, kommt die Frage nach dem
 aktuellen Arbeitsschritt dran.
+
+### Hilfe zu BasaltNotes
+
+Oben auf der Seite **Fragen** schaltet man zwischen **Notizen**, **Hilfe** und **Bearbeiten** um. Unter **Hilfe**
+beantwortet der Chat Fragen zur Bedienung („Wie verlinke ich Notizen?“, „Was macht der Kurator?“) aus diesem
+Handbuch: Die passenden Abschnitte werden ohne LLM herausgesucht, das Modell formuliert nur die Antwort. Unter der
+Antwort stehen die Abschnitte als Links ins Handbuch. Steht etwas nicht im Handbuch, sagt die Hilfe das, statt zu raten.
+Die Sprache der Oberfläche bestimmt, ob das deutsche oder das englische Handbuch genutzt wird.
+
+### Notizen mit KI verbessern (Bearbeiten)
+
+Unter **Bearbeiten** (oder im Notizmenü **⋯ → Mit KI verbessern …**) wählt man eine Notiz und schreibt, was besser
+werden soll – z. B. „Korrigiere Rechtschreibung und Grammatik“, „Gliedere den Text mit Zwischenüberschriften“ oder
+„Ergänze, dass Kefir in Phandalin wohnt“.
+
+1. Der Chat ändert noch nichts. Er antwortet mit einem **Vorschlag**: in ein, zwei Sätzen, was er ändern will, darunter
+   alle Änderungen als Vorher/Nachher.
+2. **Übernehmen** speichert die Notiz (mit Eintrag in den Versionen, lässt sich also zurückholen), **Verwerfen**
+   lässt sie unverändert.
+3. Statt zu übernehmen kann man einfach weiterschreiben („kürzer“, „den zweiten Absatz nicht ändern“) – dann kommt ein
+   nachgebesserter Vorschlag, der den vorigen ersetzt.
+
+Damit auch kleine Modelle zuverlässig arbeiten, bekommt das Modell die Notiz in nummerierten Abschnitten und gibt nur
+die geänderten Abschnitte zurück; zusammengesetzt wird ohne LLM. Vom Kurator oder von Plugins verwaltete Bereiche
+bleiben unangetastet, neue Notizen legt der Chat nicht an (dafür gibt es den Eingang). Wurde die Notiz geändert,
+nachdem der Vorschlag entstand, lässt er sich nicht mehr übernehmen – dann einfach neu vorschlagen lassen.
+Bearbeiten können Konten mit Schreibrecht im Notizbuch; Zugänge, die auf einen Bereich beschränkt sind, und
+Spieler-Konten nicht. Vorschläge aus dem Chat erscheinen auch unter **Vorschläge**.
 
 ---
 
@@ -801,6 +946,9 @@ Zusätzlich `q` für Volltext.
 |---|---|---|---|
 | POST | `/vaults/{vault}/chat` | read | Frage beantworten → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Nur die Vorauswahl ohne LLM → `{focus, sources, text, chars, budget, list_types}` |
+| POST | `/help/chat` | angemeldet | Frage zur Bedienung, beantwortet aus dem Handbuch `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; als Stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
+| POST | `/vaults/{vault}/chat/edit` | write | Verbesserung vorschlagen `{note_id, instruction, replaces?, stream?}` → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; ohne `"stream": false` als Server-Sent Events (`start`, `done`, `error`). `replaces`: voriger Vorschlag, der nachgebessert wird |
+| POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Vorschlag aus dem Chat übernehmen (speichert, 409 wenn die Notiz inzwischen geändert wurde) bzw. verwerfen |
 
 Body: `{"question": "Wer ist Kefir?", "history": [{role, content}], "previous": ["<focus der letzten Antwort>"], "focus": ["<Notiz-ID>"], "campaign": "Regarion", "stream": false, "include_context": false}`.
 Mit `"stream": true` kommt die Antwort als Server-Sent Events: `context` (Quellen), `start` (LLM liest ein),

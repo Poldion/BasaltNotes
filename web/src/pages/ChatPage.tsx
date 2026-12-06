@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, apiStream, enc } from '../lib/api'
 import { useApp } from '../lib/state'
-import { Spinner, TypeDot } from '../lib/ui'
+import { DiffView, Spinner, TypeDot } from '../lib/ui'
 import { AnswerText } from '../lib/chatAnswer'
 import { tr } from '../lib/i18n'
 
@@ -16,10 +16,31 @@ interface Source {
   headings?: string[]
 }
 
+/** Notizen: Fragen an die Notizen · Hilfe: Fragen zu BasaltNotes (Handbuch) · Bearbeiten: Notiz verbessern lassen */
+type Mode = 'notes' | 'help' | 'edit'
+
+interface HelpSource {
+  title: string
+  path: string[]
+  url: string
+}
+
+interface Proposal {
+  id: string
+  title: string
+  note_id: string
+  note_title: string
+  diff: string
+}
+
 interface Msg {
   role: 'user' | 'assistant'
   content: string
   sources?: Source[]
+  helpSources?: HelpSource[]
+  /** Bearbeiten: Vorschlag und was daraus wurde */
+  proposal?: Proposal | null
+  proposalState?: 'open' | 'accepted' | 'rejected' | 'superseded'
   focus?: string[]
   context?: string
   chars?: number
@@ -39,13 +60,23 @@ const ROLE_LABEL: Record<Source['role'], string> = {
   timeline: tr('Verlauf'),
 }
 
-const EXAMPLES = [tr('Was weiß ich über …?'), tr('Welche Quests sind offen?'), tr('Was ist in der letzten Session passiert?'), tr('Wo wohnt …?')]
+const EXAMPLES: Record<Mode, string[]> = {
+  notes: [tr('Was weiß ich über …?'), tr('Welche Quests sind offen?'), tr('Was ist in der letzten Session passiert?'), tr('Wo wohnt …?')],
+  help: [tr('Wie verlinke ich Notizen?'), tr('Was macht der KI-Kurator?'), tr('Wie teile ich eine Notiz?'), tr('Wie richte ich die Android-App ein?')],
+  edit: [tr('Korrigiere Rechtschreibung und Grammatik'), tr('Formuliere verständlicher'), tr('Gliedere den Text mit Zwischenüberschriften'), tr('Ergänze eine kurze Zusammenfassung am Anfang')],
+}
 
-const storeKey = (vault: string) => `basalt-chat:${vault}`
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'notes', label: tr('Notizen') },
+  { id: 'help', label: tr('Hilfe') },
+  { id: 'edit', label: tr('Bearbeiten') },
+]
 
-function loadMsgs(vault: string): Msg[] {
+const storeKey = (vault: string, mode: Mode) => (mode === 'notes' ? `basalt-chat:${vault}` : `basalt-chat:${vault}:${mode}`)
+
+function loadMsgs(key: string): Msg[] {
   try {
-    const raw = sessionStorage.getItem(storeKey(vault))
+    const raw = sessionStorage.getItem(key)
     return raw ? (JSON.parse(raw) as Msg[]).map((m) => (m.state && m.state !== 'done' && m.state !== 'error' ? { ...m, state: 'stopped' } : m)) : []
   } catch {
     return []
@@ -55,8 +86,19 @@ function loadMsgs(vault: string): Msg[] {
 export function ChatPage() {
   const { vault = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const { me, toast } = useApp()
-  const [msgs, setMsgs] = useState<Msg[]>(() => loadMsgs(vault))
+  const { me, toast, canWrite, isAreaLimited } = useApp()
+  const canEdit = canWrite && !isAreaLimited && !me?.campaign
+  const requested = params.get('mode')
+  const [mode, setModeState] = useState<Mode>(requested === 'help' || (requested === 'edit' && canEdit) ? requested : 'notes')
+  const key = storeKey(vault, mode)
+  // Verlauf je Modus; key merkt sich, zu welchem Modus die Nachrichten gehören
+  const [log, setLog] = useState<{ key: string; msgs: Msg[] }>(() => ({ key, msgs: loadMsgs(key) }))
+  const msgs = log.key === key ? log.msgs : loadMsgs(key)
+  const setMsgs = (fn: Msg[] | ((all: Msg[]) => Msg[])) =>
+    setLog((l) => {
+      const cur = l.key === key ? l.msgs : loadMsgs(key)
+      return { key, msgs: typeof fn === 'function' ? fn(cur) : fn }
+    })
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [campaigns, setCampaigns] = useState<string[]>([])
@@ -70,7 +112,20 @@ export function ChatPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    setMsgs(loadMsgs(vault))
+    setLog({ key, msgs: loadMsgs(key) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  const setMode = (m: Mode) => {
+    if (busy) return
+    setModeState(m)
+    if (m === 'notes') params.delete('mode')
+    else params.set('mode', m)
+    setParams(params, { replace: true })
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
+
+  useEffect(() => {
     api<{ items: { title: string }[] }>(`/vaults/${enc(vault)}/campaigns`)
       .then((r) => setCampaigns(r.items.map((c) => c.title)))
       .catch(() => setCampaigns([]))
@@ -88,11 +143,11 @@ export function ChatPage() {
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(storeKey(vault), JSON.stringify(msgs.slice(-40)))
+      sessionStorage.setItem(log.key, JSON.stringify(log.msgs.slice(-40)))
     } catch {
       // Speicher voll oder gesperrt
     }
-  }, [vault, msgs])
+  }, [log])
 
   // Ende des Verlaufs liegt knapp über dem (klebenden) Eingabefeld, nicht dahinter
   const scrollToEnd = () => {
@@ -123,18 +178,58 @@ export function ChatPage() {
 
   const update = (fn: (m: Msg) => Msg) => setMsgs((all) => [...all.slice(0, -1), fn(all[all.length - 1])])
 
+  // Offener Vorschlag: eine weitere Nachricht bessert ihn nach
+  const openProposal = mode === 'edit' ? [...msgs].reverse().find((m) => m.proposal && m.proposalState === 'open')?.proposal ?? null : null
+
   const ask = async (question: string) => {
     const q = question.trim()
     if (!q || busy) return
+    if (mode === 'edit' && !focus) return
     const history = msgs.filter((m) => m.content && (m.role === 'user' || m.state === 'done')).map((m) => ({ role: m.role, content: m.content }))
     const previous = [...msgs].reverse().find((m) => m.role === 'assistant' && m.focus?.length)?.focus
     follow.current = true
-    setMsgs((all) => [...all, { role: 'user', content: q }, { role: 'assistant', content: '', state: 'searching' }])
+    const replaces = openProposal?.id ?? null
+    setMsgs((all) => [
+      ...all.map((m) => (replaces && m.proposal?.id === replaces ? { ...m, proposalState: 'superseded' as const } : m)),
+      { role: 'user', content: q },
+      { role: 'assistant', content: '', state: mode === 'edit' ? 'waiting' : 'searching' },
+    ])
     setInput('')
     setBusy(true)
     const ac = new AbortController()
     ctrl.current = ac
+    const common = (event: string, data: any) => {
+      if (event === 'start') update((m) => ({ ...m, state: mode === 'edit' ? 'waiting' : 'reading' }))
+      else if (event === 'thinking') update((m) => ({ ...m, thinking: (m.thinking ?? '') + data.text, state: m.content ? m.state : 'thinking' }))
+      else if (event === 'token') update((m) => ({ ...m, content: m.content + data.text, state: 'streaming' }))
+      else if (event === 'error') update((m) => ({ ...m, content: data.message ?? tr('Fehler'), state: 'error' }))
+    }
     try {
+      if (mode === 'help') {
+        await apiStream(
+          '/help/chat',
+          { question: q, history, stream: true },
+          (event, data) => {
+            if (event === 'sources') update((m) => ({ ...m, helpSources: data.sources, state: 'waiting' }))
+            else if (event === 'done') update((m) => ({ ...m, content: data.answer || m.content, llm: data.llm, state: 'done' }))
+            else common(event, data)
+          },
+          ac.signal,
+        )
+        return
+      }
+      if (mode === 'edit') {
+        await apiStream(
+          `/vaults/${enc(vault)}/chat/edit`,
+          { note_id: focus!.id, instruction: q, replaces, stream: true },
+          (event, data) => {
+            if (event === 'done') update((m) => ({ ...m, content: data.summary, proposal: data.proposal, proposalState: data.proposal ? 'open' : undefined, state: 'done' }))
+            else common(event, data)
+          },
+          ac.signal,
+        )
+        return
+      }
       await apiStream(
         `/vaults/${enc(vault)}/chat`,
         { question: q, history, previous, focus: focus ? [focus.id] : undefined, campaign: campaign || null, stream: true, include_context: true },
@@ -160,6 +255,31 @@ export function ChatPage() {
     }
   }
 
+  const resolve = async (m: Msg, action: 'accept' | 'reject') => {
+    if (!m.proposal) return
+    try {
+      await api(`/vaults/${enc(vault)}/chat/edit/${enc(m.proposal.id)}/${action}`, { method: 'POST' })
+      setMsgs((all) => all.map((x) => (x.proposal?.id === m.proposal!.id ? { ...x, proposalState: action === 'accept' ? 'accepted' : 'rejected' } : x)))
+      if (action === 'accept') toast(tr('Änderung gespeichert'), 'success')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  // Notiz zum Bearbeiten auswählen
+  const [pick, setPick] = useState('')
+  const [notes, setNotes] = useState<{ id: string; title: string; type: string }[]>([])
+  useEffect(() => {
+    if (mode !== 'edit' || focus) return
+    api<{ items: { id: string; title: string; type: string }[] }>(`/vaults/${enc(vault)}/notes?fields=title,type&limit=500&sort=-updated`)
+      .then((r) => setNotes(r.items))
+      .catch(() => setNotes([]))
+  }, [mode, focus, vault])
+  const picks = useMemo(() => {
+    const ql = pick.trim().toLowerCase()
+    return (ql ? notes.filter((n) => n.title.toLowerCase().includes(ql)) : notes).slice(0, 8)
+  }, [notes, pick])
+
   const reset = () => {
     ctrl.current?.abort()
     setMsgs([])
@@ -175,8 +295,15 @@ export function ChatPage() {
   return (
     <div className="page chat-page">
       <div className="page-header">
-        <h1>{tr('Fragen an die Notizen')}</h1>
-        {!restricted && campaigns.length > 0 && (
+        <h1>{mode === 'help' ? tr('Hilfe zu BasaltNotes') : mode === 'edit' ? tr('Notiz bearbeiten') : tr('Fragen an die Notizen')}</h1>
+        <div className="tabs" role="tablist" aria-label={tr('Chat-Modus')}>
+          {MODES.filter((m) => m.id !== 'edit' || canEdit).map((m) => (
+            <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'active' : ''} onClick={() => setMode(m.id)} disabled={busy && mode !== m.id}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {mode === 'notes' && !restricted && campaigns.length > 0 && (
           <select className="input" style={{ width: 'auto' }} value={campaign} onChange={(e) => setCampaign(e.target.value)} aria-label={tr('Kampagne')}>
             <option value="">{tr('Alle Kampagnen')}</option>
             {campaigns.map((c) => (
@@ -197,10 +324,14 @@ export function ChatPage() {
         {msgs.length === 0 && (
           <div className="empty stack" style={{ gap: 10 }}>
             <div>
-              {tr('Stell eine Frage zu deinen Notizen. Passende Einträge werden vorher ohne LLM herausgesucht, nur diese bekommt das Modell zu sehen.')}
+              {mode === 'help'
+                ? tr('Frag, wie etwas in BasaltNotes funktioniert. Die Antwort stützt sich auf das Handbuch; die passenden Abschnitte stehen darunter.')
+                : mode === 'edit'
+                  ? tr('Sag, was an der Notiz besser werden soll. Du bekommst zuerst einen Vorschlag mit allen Änderungen und entscheidest dann, ob er übernommen wird.')
+                  : tr('Stell eine Frage zu deinen Notizen. Passende Einträge werden vorher ohne LLM herausgesucht, nur diese bekommt das Modell zu sehen.')}
             </div>
             <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-              {EXAMPLES.map((e) => (
+              {EXAMPLES[mode].map((e) => (
                 <button key={e} className="btn small ghost" onClick={() => (setInput(e.replace(' …', ' ')), inputRef.current?.focus())}>
                   {e}
                 </button>
@@ -222,7 +353,7 @@ export function ChatPage() {
               )}
               {m.state === 'waiting' && (
                 <div className="row small muted">
-                  <Spinner /> {tr('Warte auf das LLM (läuft gerade der Kurator, kommt die Frage danach dran) …')}
+                  <Spinner /> {mode === 'edit' ? tr('Das LLM arbeitet den Vorschlag aus (läuft gerade der Kurator, kommt es danach dran) …') : tr('Warte auf das LLM (läuft gerade der Kurator, kommt die Frage danach dran) …')}
                 </div>
               )}
               {m.state === 'reading' && (
@@ -242,6 +373,44 @@ export function ChatPage() {
                 </details>
               )}
               {m.content && <AnswerText text={m.content} sources={m.sources ?? []} vault={vault} />}
+              {m.proposal && (
+                <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  <DiffView diff={m.proposal.diff} />
+                  {m.proposalState === 'open' && (
+                    <>
+                      <div className="row">
+                        <button className="btn primary small" onClick={() => void resolve(m, 'accept')}>
+                          {tr('Übernehmen')}
+                        </button>
+                        <button className="btn small" onClick={() => void resolve(m, 'reject')}>
+                          {tr('Verwerfen')}
+                        </button>
+                      </div>
+                      <div className="small faint">{tr('Oder schreib unten, was anders sein soll – dann bessere ich den Vorschlag nach.')}</div>
+                    </>
+                  )}
+                  {m.proposalState === 'accepted' && (
+                    <div className="small" style={{ color: 'var(--success, var(--accent))' }}>
+                      {tr('Übernommen.')}{' '}
+                      <Link to={`/${vault}/note/${enc(m.proposal.note_id)}`}>{tr('Notiz öffnen')}</Link>
+                    </div>
+                  )}
+                  {m.proposalState === 'rejected' && <div className="small faint">{tr('Verworfen.')}</div>}
+                  {m.proposalState === 'superseded' && <div className="small faint">{tr('Ersetzt durch den nachgebesserten Vorschlag.')}</div>}
+                </div>
+              )}
+              {!!m.helpSources?.length && (
+                <details className="chat-sources">
+                  <summary className="small muted">{tr('Im Handbuch')}</summary>
+                  <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {m.helpSources.map((s) => (
+                      <a key={s.url} href={s.url} target="_blank" rel="noreferrer" className="chip">
+                        {s.path.join(' › ')}
+                      </a>
+                    ))}
+                  </div>
+                </details>
+              )}
               {m.state === 'stopped' && <div className="small faint">{tr('Abgebrochen.')}</div>}
               {m.state === 'error' && <div className="small" style={{ color: 'var(--danger)' }}>{tr('Die Antwort konnte nicht erzeugt werden.')}</div>}
               {!!m.sources?.length && (
@@ -282,9 +451,21 @@ export function ChatPage() {
           void ask(input)
         }}
       >
-        {focus && (
+        {mode === 'edit' && !focus && (
+          <div className="stack" style={{ gap: 6, marginBottom: 6 }}>
+            <input className="input" placeholder={tr('Welche Notiz? Titel eingeben …')} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={tr('Notiz auswählen')} />
+            <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              {picks.map((n) => (
+                <button key={n.id} type="button" className="chip" style={{ cursor: 'pointer' }} onClick={() => (setFocus(n), setPick(''), inputRef.current?.focus())}>
+                  <TypeDot type={n.type} /> {n.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {focus && mode !== 'help' && (
           <div className="row small" style={{ marginBottom: 6 }}>
-            <span className="muted">{tr('Fragen zu')}</span>
+            <span className="muted">{mode === 'edit' ? tr('Bearbeiten:') : tr('Fragen zu')}</span>
             <span className="chip accent">
               <TypeDot type={focus.type} /> {focus.title}
               <button type="button" className="btn ghost small" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => setFocus(null)} aria-label={tr('Fokus entfernen')}>
@@ -299,7 +480,20 @@ export function ChatPage() {
             className="input grow"
             rows={2}
             value={input}
-            placeholder={focus ? tr('Frage zu {title} …', { title: focus.title }) : tr('Frage zu deinen Notizen …')}
+            disabled={mode === 'edit' && !focus}
+            placeholder={
+              mode === 'help'
+                ? tr('Frage zu BasaltNotes …')
+                : mode === 'edit'
+                  ? focus
+                    ? openProposal
+                      ? tr('Was soll anders sein?')
+                      : tr('Was soll ich an {title} ändern?', { title: focus.title })
+                    : tr('Zuerst oben eine Notiz auswählen')
+                  : focus
+                    ? tr('Frage zu {title} …', { title: focus.title })
+                    : tr('Frage zu deinen Notizen …')
+            }
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
@@ -313,13 +507,17 @@ export function ChatPage() {
               {tr('Stopp')}
             </button>
           ) : (
-            <button type="submit" className="btn primary" disabled={!input.trim()}>
-              {tr('Fragen')}
+            <button type="submit" className="btn primary" disabled={!input.trim() || (mode === 'edit' && !focus)}>
+              {mode === 'edit' ? (openProposal ? tr('Nachbessern') : tr('Vorschlagen')) : tr('Fragen')}
             </button>
           )}
         </div>
         <div className="small faint" style={{ marginTop: 4 }}>
-          {tr('Enter sendet, Umschalt+Enter für eine neue Zeile. Antworten stützen sich nur auf die gefundenen Notizen.')}
+          {mode === 'edit'
+            ? tr('Enter sendet. Gespeichert wird erst, wenn du einen Vorschlag übernimmst; jede Änderung lässt sich über die Versionen der Notiz zurückholen.')
+            : mode === 'help'
+              ? tr('Enter sendet, Umschalt+Enter für eine neue Zeile. Antworten stützen sich auf das Handbuch.')
+              : tr('Enter sendet, Umschalt+Enter für eine neue Zeile. Antworten stützen sich nur auf die gefundenen Notizen.')}
         </div>
       </form>
     </div>

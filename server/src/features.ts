@@ -45,7 +45,7 @@ export function saveFeatures(config: AppConfig) {
 }
 
 const CURATOR_ROUTES = [/^\/vaults\/:vault\/(proposals|runs|curator)(\/|$)/, /^\/vaults\/:vault\/notes\/:id\/curate$/, /^\/vaults\/:vault\/inbox\/:id\/reprocess$/]
-const CHAT_ROUTES = [/^\/vaults\/:vault\/chat(\/|$)/]
+const CHAT_ROUTES = [/^\/vaults\/:vault\/chat(\/|$)/, /^\/help\/chat$/]
 
 /** Kurator- und Chat-Funktionen sperren, solange sie ausgeschaltet sind */
 export function checkFeatureRoute(req: FastifyRequest, config: AppConfig, prefix: string) {

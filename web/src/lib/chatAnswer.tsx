@@ -129,6 +129,12 @@ export function AnswerText({ text, sources, vault }: { text: string; sources: An
     }
   }
   for (const line of text.split('\n')) {
+    // Trennlinien (--- / ***) trennen nur Absätze, sie werden nicht als Text gezeigt
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flushPara()
+      flushList()
+      continue
+    }
     const li = /^\s*([*\-+•]|\d+[.)])\s+(.*)$/.exec(line)
     const h = /^\s*#{1,6}\s+(.*)$/.exec(line)
     if (li) {

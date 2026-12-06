@@ -57,6 +57,8 @@ COPY plugins/dnd/package.json plugins/dnd/
 RUN npm ci --omit=dev --no-audit --no-fund --workspace server && npm cache clean --force
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/web/dist web/dist
+# Handbuch für die Hilfe im Chat
+COPY docs/handbuch.md docs/manual.md docs/
 # Mitgelieferte Plugins: nur Manifest und gebaute Dateien
 COPY --from=build /app/plugins/calendar/manifest.json plugins/calendar/manifest.json
 COPY --from=build /app/plugins/calendar/dist plugins/calendar/dist

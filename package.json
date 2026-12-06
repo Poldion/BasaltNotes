@@ -1,7 +1,7 @@
 {
   "name": "basaltnotes",
   "private": true,
-  "version": "0.29.1",
+  "version": "0.30.0",
   "license": "MIT",
   "description": "Self-hosted note-taking app in the spirit of Obsidian, with an optional AI curator that files new content for you",
   "repository": {

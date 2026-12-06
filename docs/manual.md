@@ -43,6 +43,120 @@ in Obsidian at the same time.
 
 ---
 
+## Everyday use
+
+This chapter describes daily work in the interface. Some items need write access to the notebook or switched-on AI
+features; that is noted where it applies.
+
+### Creating notes
+
+- **+** next to “Files” in the sidebar or <kbd>Alt</kbd>+<kbd>N</kbd> opens **New note**: title, type (decides
+  template, properties and default folder), the campaign for campaign types, optionally a folder → **Create**.
+- In the file tree, **New note here** on a folder pre-fills that folder.
+- **Quick switcher** (<kbd>Ctrl</kbd>+<kbd>O</kbd> or in the sidebar): type a title; if it does not exist yet, it
+  offers **Create “title”**.
+- **Today** in the sidebar opens or creates today's journal entry (in notebooks with a journal type).
+- Clicking a `[[link]]` to a note that does not exist yet also creates it.
+- **Templates** are kept under vault settings → **Templates**; placeholders `{{title}}`, `{{date}}`, `{{campaign}}`,
+  `{{type}}`. The type decides which template applies.
+
+### Writing and views
+
+- At the top of the note: **Edit**, **Split** (editor and preview side by side) and **Read**. The choice is
+  remembered. **&lt;/&gt;** shows the raw file with front matter.
+- Saving happens automatically about a second after typing, immediately with <kbd>Ctrl</kbd>+<kbd>S</kbd>. The status is
+  shown next to it (Saved, Unsaved, Saving …).
+- If someone changed the note elsewhere in the meantime, a notice offers **Reload (discard my changes)** or **Save my
+  version**.
+- Editor shortcuts: <kbd>Ctrl</kbd>+<kbd>B</kbd> bold, <kbd>Ctrl</kbd>+<kbd>I</kbd> italic, <kbd>Ctrl</kbd>+<kbd>K</kbd>
+  turns the selection into a `[[link]]`, <kbd>Ctrl</kbd>+click opens a link.
+- **Images and files:** paste or drag them into the editor, or use **📎 Attach file** in the toolbar.
+- **Checklists:** **☐ Task** inserts `- [ ] `; in the read view the boxes can be ticked.
+- **Renaming:** in the title field at the top; when you leave the field the note is renamed and all links to it are
+  updated.
+
+### Properties and types
+
+Above the text, **Properties** expands: change the **type** there and fill in its fields (lists, dates, selects,
+links with suggestions). Add your own fields with **New property** → **Add**, remove them with ✕. Custom types with
+fields, folder and template are created under vault settings → Types.
+
+### Linking
+
+- `[[` in the editor suggests titles and aliases.
+- To the right of the note are **Mentioned in** (backlinks with context) and **Outgoing links**. Links to notes that
+  do not exist yet appear as **+ title** – a click creates them.
+- **⋯ → Link mentions …** turns the first mention of other notes (titles, aliases) into a link – with a preview,
+  without AI.
+- Renaming (title field or file tree) updates all links automatically.
+
+### The note menu ⋯
+
+At the top right of the note: **Link mentions …**, **Run through curator …** (with the AI curator), **Ask about this
+note …** and **Improve with AI …** (with the AI chat), **Copy wiki link**, **Copy embed link**, **Download as
+Markdown**, **Reload** and **Move to trash**.
+
+### Files and folders
+
+In the file tree (on a computer when hovering, on a phone via **⋮**): for folders **New note here**, **Subfolder**,
+**Rename**, **Delete** (notes inside go to the trash); for notes **Rename**, **Move** and **Delete**. Notes can also be
+moved by dragging them onto a folder. **+ Folder** is below the tree. The notebook (vault) is switched at the top of
+the sidebar; admins create more there via **+ New vault …** (kinds: Free, Everyday, with the plugin also D&D campaigns).
+
+### Versions, undoing changes, deleted notes (trash)
+
+- **Earlier version of a note:** on the right under **History**, click **show** and pick a version – a comparison
+  opens with **Restore this version**. This undoes any change, including those of the curator or from the chat.
+- **Deleted notes:** trash icon at the bottom of the sidebar → **Restore**. Only notebook managers may **Empty trash**;
+  even then the old state stays in the git history.
+- **Curator runs** are undone under **Curator log** with **Undo run**.
+
+### Sharing notes and working together
+
+- **Other people:** an admin creates accounts under Settings → **Users** – **Administration**, **Member** (one level per
+  notebook from “read only” to “Manage”, optionally limited to an area such as a campaign or folders) or **Player**
+  (sees only what is visible to players). With SSO set up, they sign in with the shared account.
+- **Sending a link to someone with an account:** just copy the note's address from the browser; after signing in they
+  land right on the note.
+- **Copy wiki link** (`[[title]]`) is meant for references inside your notes.
+- **Letting people view without an account:** on the campaign page (D&D plugin) an admin creates a read-only link to
+  the campaign's player view via **Player link …**; revoke it under Settings → API tokens.
+- **Embedding in other pages:** **Copy embed link** gives an iframe address; sign-in via the same domain or an embed
+  token (see the API reference).
+- **Passing it on as a file:** **⋯ → Download as Markdown**, the whole notebook via vault settings → **Export (ZIP)**.
+- Sections for the game master only: players see notes with `visibility: players`, but not sections with “(DM)” in
+  the heading or DM sections.
+
+### Searching
+
+**Search** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>) covers full text, titles and aliases, with filters for
+type, campaign and tag; without search text also by property (“property contains …”). To open a note by name quickly,
+use the **quick switcher** (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Structured queries are available through the API
+(`POST /vaults/{vault}/query`).
+
+### Graph, calendar, inbox
+
+- **Graph:** all notes and their connections. Show or hide types with the chips at the top, zoom with the mouse wheel
+  or two fingers, drag points, click to open the note; pointing at a point lights up its connections.
+- **Calendar** (plugin): month and list view, **+ Event** or double-click a day; connect calendar apps and Home
+  Assistant via CalDAV under Settings.
+- **Inbox** and **Proposals** (with the AI curator): submit texts and documents, the curator sorts them in; accept,
+  edit or reject proposals. See [AI curator](#ai-curator).
+
+### Language, theme, password
+
+At the bottom of the sidebar: **DE/EN** switches the language, the icon next to it the theme (Auto → Dark → Light).
+Change your password under Settings → **Change password**; the SSO connection is there as well. Settings →
+**Interfaces** lists the keyboard shortcuts.
+
+### On a phone
+
+Up to 900 px width the sidebar has two tabs, **Files** and **Menu**; open it with **☰**, the magnifier at the top opens
+the quick switcher. While writing, a bar above the keyboard offers formatting, open link, task, attach file, find,
+undo and redo. For the Android app see [Android app](#android-app).
+
+---
+
 ## Installation on TrueNAS SCALE
 
 The ready-made image is on Docker Hub: **`poldion/basaltnotes`**.
@@ -250,6 +364,31 @@ Follow-ups without a topic of their own (“No, they have already left”) are e
 If nothing is found, BasaltNotes answers directly without asking the LLM. Below every answer are the sources and, on
 request, exactly the text the LLM received. Player accounts only see what is released to players (without DM sections and
 sections with “(DM)” in the heading). If the curator is running, the question is answered after the current step.
+
+### BasaltNotes help
+
+At the top of the **Ask** page you switch between **Notes**, **Help** and **Edit**. Under **Help** the chat answers
+questions about using BasaltNotes (“How do I link notes?”, “What does the curator do?”) from this manual: the
+matching sections are picked out without the LLM, the model only phrases the answer. Below the answer the sections are
+listed as links into the manual. If something is not in the manual, the help says so instead of guessing. The
+interface language decides whether the German or the English manual is used.
+
+### Improving notes with AI (Edit)
+
+Under **Edit** (or in the note menu **⋯ → Improve with AI …**) you pick a note and write what should be better –
+e.g. “Fix spelling and grammar”, “Structure the text with subheadings” or “Add that Kefir lives in Phandalin”.
+
+1. The chat does not change anything yet. It answers with a **proposal**: one or two sentences on what it wants to
+   change, and below it every change as before/after.
+2. **Apply** saves the note (with an entry in its versions, so it can be undone), **Discard** leaves it unchanged.
+3. Instead of applying you can simply keep writing (“shorter”, “don't change the second paragraph”) – you then get a
+   revised proposal that replaces the previous one.
+
+So that small models work reliably, the model gets the note in numbered sections and returns only the changed
+sections; they are put together without the LLM. Sections managed by the curator or plugins stay untouched, and the
+chat does not create new notes (that is what the inbox is for). If the note was changed after the proposal was made,
+it can no longer be applied – just ask for a new one. Accounts with write access to the notebook can edit; access
+limited to an area and player accounts cannot. Proposals from the chat also appear under **Proposals**.
 
 The question detection is tuned for German questions (and works with English names and terms in the notes); German
 phrasing gives the best pre-selection.
@@ -804,6 +943,9 @@ Additionally `q` for full text.
 |---|---|---|---|
 | POST | `/vaults/{vault}/chat` | read | Answer a question → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Only the pre-selection without LLM → `{focus, sources, text, chars, budget, list_types}` |
+| POST | `/help/chat` | signed in | Question about using BasaltNotes, answered from the manual `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; as a stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
+| POST | `/vaults/{vault}/chat/edit` | write | Propose an improvement `{note_id, instruction, replaces?, stream?}` → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; unless `"stream": false`, as server-sent events (`start`, `done`, `error`). `replaces`: previous proposal being revised |
+| POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Apply a proposal from the chat (saves; 409 if the note changed in the meantime) or discard it |
 
 Body: `{"question": "Who is Kefir?", "history": [{role, content}], "previous": ["<focus of the last answer>"], "focus": ["<note ID>"], "campaign": "Curse of Strahd", "stream": false, "include_context": false}`.
 With `"stream": true` the answer comes as server-sent events: `context` (sources), `start` (LLM reading),

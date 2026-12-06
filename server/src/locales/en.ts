@@ -3,6 +3,10 @@
  * (Name, Anzahl …) und wird in der Übersetzung in derselben Reihenfolge wieder eingesetzt.
  */
 export const EN: Record<string, string> = {
+  'Das Handbuch ist in dieser Installation nicht vorhanden.': 'The manual is not available in this installation.',
+  'Auftrag fehlt.': 'Instruction is missing.',
+  'Die Notiz wurde seit dem Vorschlag geändert. Bitte den Vorschlag neu erstellen lassen.': 'The note was changed after the proposal was made. Please let it create a new proposal.',
+  'Nur Vorschläge aus dem Chat lassen sich hier übernehmen.': 'Only proposals from the chat can be applied here.',
   'SSO ist nicht eingerichtet.': 'SSO is not configured.',
   'Der Anmeldedienst ist nicht erreichbar.': 'The sign-in service cannot be reached.',
   'Die SSO-Anmeldung ist abgelaufen oder wurde in einem anderen Browser begonnen. Bitte erneut versuchen.': 'The SSO sign-in expired or was started in another browser. Please try again.',

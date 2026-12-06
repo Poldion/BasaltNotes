@@ -429,6 +429,11 @@ function NoteMenu({ vault, note, onReload }: { vault: string; note: Note; onRelo
                 <Icon name="chat" /> {tr('Fragen zu dieser Notiz …')}
               </button>
             )}
+            {features.chat && canWrite && (
+              <button role="menuitem" onClick={() => (setOpen(false), navigate(`/${vault}/chat?mode=edit&focus=${enc(note.id)}`))}>
+                <Icon name="edit" /> {tr('Mit KI verbessern …')}
+              </button>
+            )}
             <button role="menuitem" onClick={() => act(async () => {
               await navigator.clipboard.writeText(`[[${note.title}]]`)
               toast(tr('Link kopiert'))

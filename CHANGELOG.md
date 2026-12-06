@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.0] – 2026-12-06
+
+### Added
+
+- Chat modes **Notes | Help | Edit** at the top of the Ask page.
+- **Help:** questions about using BasaltNotes are answered from the bundled manual (German or English, following the
+  interface language); the matching manual sections are linked below the answer.
+- **Edit:** let the AI improve a note (also from the note menu: “Improve with AI …”). It first shows a proposal with
+  every change as before/after; nothing is saved until you apply it, and you can ask for a revised proposal by simply
+  writing what should be different. Sections managed by the curator or plugins are never touched, and a proposal can
+  no longer be applied once the note has changed.
+- The manual has a new chapter on everyday use.
+
+### Changed
+
+- The graph has a new look: glowing nodes in a dark space, curved connections in the colours of their notes, small
+  pulses travelling along the connections, a calmer and denser layout that adapts to the window, and labels that no
+  longer overlap. Hovering a note highlights its connections. Zooming follows the mouse pointer.
+
 ## [0.29.1] – 2026-11-30
 
 ### Fixed

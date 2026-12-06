@@ -1,6 +1,6 @@
 {
   "name": "@basaltnotes/plugin-sdk",
-  "version": "0.29.1",
+  "version": "0.30.0",
   "description": "Types and build helper for BasaltNotes plugins (server and UI)",
   "repository": {
     "type": "git",
