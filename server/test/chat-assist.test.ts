@@ -50,6 +50,7 @@ describe('Chat: Hilfe und Bearbeiten', () => {
     { match: /RÜCKMELDUNG ZUM ENTWURF: kürzer/, result: { summary: 'Kürzer gefasst.', changes: [{ section: 2, text: 'Steinhügel, Phandalin.' }] } },
     { match: /AUFTRAG: Ergänze den Wohnort/, result: { summary: 'Ich ergänze den Wohnort im Abschnitt Ort.', changes: [{ section: 2, text: 'Phandalin, im Gasthaus Steinhügel.' }] } },
     { match: /AUFTRAG: Mach nichts/, result: { summary: 'Da ist nichts zu ändern.', changes: [] } },
+    { match: /ZWEITE NOTIZ \(geht darin auf\): „Yoshi“/, result: { summary: 'Ich verbinde beide Beschreibungen.', changes: [{ section: 1, text: 'Josh ist Barde und spielt Laute. Früher nannte man ihn Yoshi.' }] } },
   ])
   let ctx: Awaited<ReturnType<typeof makeApp>>
   let noteId = ''
@@ -128,5 +129,41 @@ describe('Chat: Hilfe und Bearbeiten', () => {
     expect((await req('POST', `${A}/help/chat`, { question: 'Hilfe' })).status).toBe(403)
     expect((await req('POST', `${A}/vaults/notizen/chat/edit`, { note_id: noteId, instruction: 'x', stream: false })).status).toBe(403)
     ctx.services.config.features!.chat = true
+  })
+
+  it('Zwei Notizen zusammenführen: Text, Alias, Links, Papierkorb', async () => {
+    const josh = (await req('POST', `${A}/vaults/notizen/notes`, { title: 'Josh', body: 'Josh ist Barde.\n' })).json
+    const yoshi = (await req('POST', `${A}/vaults/notizen/notes`, { title: 'Yoshi', body: 'Yoshi spielt Laute.\n', frontmatter: { ort: 'Phandalin' } })).json
+    const links = (await req('POST', `${A}/vaults/notizen/notes`, { title: 'Abend', body: 'Wir trafen [[Yoshi]] im Gasthaus.\n' })).json
+    expect((await req('POST', `${A}/vaults/notizen/chat/edit`, { note_id: josh.id, merge_id: josh.id, instruction: 'x', stream: false })).status).toBe(400)
+    const r = await req('POST', `${A}/vaults/notizen/chat/edit`, { note_id: josh.id, merge_id: yoshi.id, instruction: 'Führe die beiden zusammen', stream: false })
+    expect(r.status).toBe(200)
+    expect(r.json.proposal.title).toBe('Zusammenführen: Yoshi → Josh')
+    expect(r.json.proposal.merge).toMatchObject({ other_title: 'Yoshi', aliases: ['Yoshi'], links: 1, properties: ['ort'], mode: 'ai' })
+    expect(r.json.proposal.diff).toContain('+Josh ist Barde und spielt Laute.')
+    // Noch nichts geändert
+    expect((await req('GET', `${A}/vaults/notizen/notes/${yoshi.id}`)).status).toBe(200)
+    expect((await req('POST', `${A}/vaults/notizen/chat/edit/${r.json.proposal.id}/accept`)).status).toBe(200)
+    const kept = (await req('GET', `${A}/vaults/notizen/notes/${josh.id}`)).json
+    expect(kept.raw).toContain('Josh ist Barde und spielt Laute.')
+    expect(kept.raw).toMatch(/aliases:[\s\S]*Yoshi/)
+    expect(kept.raw).toContain('ort: Phandalin')
+    expect((await req('GET', `${A}/vaults/notizen/notes/${yoshi.id}`)).status).toBe(404)
+    expect((await req('GET', `${A}/vaults/notizen/notes/${links.id}`)).json.raw).toContain('[[Josh')
+  })
+
+  it('Zu lang fürs Modell: Zusammenführen ohne KI, nichts geht verloren', async () => {
+    const a = (await req('POST', `${A}/vaults/notizen/notes`, { title: 'Lang A', body: 'Kurz.\n' })).json
+    const long = 'Sehr langer Text. '.repeat(1200)
+    const b = (await req('POST', `${A}/vaults/notizen/notes`, { title: 'Lang B', body: `${long}\n` })).json
+    const calls = llm.calls.length
+    const r = await req('POST', `${A}/vaults/notizen/chat/edit`, { note_id: a.id, merge_id: b.id, instruction: 'Zusammenführen', stream: false })
+    expect(llm.calls.length).toBe(calls)
+    expect(r.json.proposal.merge.mode).toBe('plain')
+    expect(r.json.summary).toContain('ohne KI')
+    expect((await req('POST', `${A}/vaults/notizen/chat/edit/${r.json.proposal.id}/accept`)).status).toBe(200)
+    const kept = (await req('GET', `${A}/vaults/notizen/notes/${a.id}`)).json.raw
+    expect(kept).toContain('Zusammengeführt aus Lang B')
+    expect(kept).toContain(long.trim().slice(0, 200))
   })
 })

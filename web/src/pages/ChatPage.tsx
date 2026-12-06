@@ -25,7 +25,17 @@ interface HelpSource {
   url: string
 }
 
+interface MergeInfo {
+  other_id: string
+  other_title: string
+  aliases: string[]
+  links: number
+  properties: string[]
+  mode: 'ai' | 'plain'
+}
+
 interface Proposal {
+  merge?: MergeInfo
   id: string
   title: string
   note_id: string
@@ -104,6 +114,9 @@ export function ChatPage() {
   const [campaigns, setCampaigns] = useState<string[]>([])
   const [campaign, setCampaign] = useState(params.get('campaign') ?? '')
   const [focus, setFocus] = useState<{ id: string; title: string; type: string } | null>(null)
+  /** Bearbeiten: zweite Notiz, die in der ersten aufgeht */
+  const [merge, setMerge] = useState<{ id: string; title: string; type: string } | null>(null)
+  const [pickingMerge, setPickingMerge] = useState(false)
   const ctrl = useRef<AbortController | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -221,7 +234,7 @@ export function ChatPage() {
       if (mode === 'edit') {
         await apiStream(
           `/vaults/${enc(vault)}/chat/edit`,
-          { note_id: focus!.id, instruction: q, replaces, stream: true },
+          { note_id: focus!.id, merge_id: merge?.id ?? null, instruction: q, replaces, stream: true },
           (event, data) => {
             if (event === 'done') update((m) => ({ ...m, content: data.summary, proposal: data.proposal, proposalState: data.proposal ? 'open' : undefined, state: 'done' }))
             else common(event, data)
@@ -261,6 +274,8 @@ export function ChatPage() {
       await api(`/vaults/${enc(vault)}/chat/edit/${enc(m.proposal.id)}/${action}`, { method: 'POST' })
       setMsgs((all) => all.map((x) => (x.proposal?.id === m.proposal!.id ? { ...x, proposalState: action === 'accept' ? 'accepted' : 'rejected' } : x)))
       if (action === 'accept') toast(tr('Änderung gespeichert'), 'success')
+      // Die aufgelöste Notiz gibt es danach nicht mehr
+      if (action === 'accept' && m.proposal.merge && merge?.id === m.proposal.merge.other_id) setMerge(null)
     } catch (e) {
       toast((e as Error).message, 'error')
     }
@@ -270,20 +285,23 @@ export function ChatPage() {
   const [pick, setPick] = useState('')
   const [notes, setNotes] = useState<{ id: string; title: string; type: string }[]>([])
   useEffect(() => {
-    if (mode !== 'edit' || focus) return
+    if (mode !== 'edit' || (focus && !pickingMerge)) return
     api<{ items: { id: string; title: string; type: string }[] }>(`/vaults/${enc(vault)}/notes?fields=title,type&limit=500&sort=-updated`)
       .then((r) => setNotes(r.items))
       .catch(() => setNotes([]))
-  }, [mode, focus, vault])
+  }, [mode, focus, vault, pickingMerge])
   const picks = useMemo(() => {
     const ql = pick.trim().toLowerCase()
-    return (ql ? notes.filter((n) => n.title.toLowerCase().includes(ql)) : notes).slice(0, 8)
-  }, [notes, pick])
+    const pool = notes.filter((n) => n.id !== focus?.id)
+    return (ql ? pool.filter((n) => n.title.toLowerCase().includes(ql)) : pool).slice(0, 8)
+  }, [notes, pick, focus])
 
   const reset = () => {
     ctrl.current?.abort()
     setMsgs([])
     setFocus(null)
+    setMerge(null)
+    setPickingMerge(false)
     if (params.get('focus')) {
       params.delete('focus')
       setParams(params, { replace: true })
@@ -331,7 +349,7 @@ export function ChatPage() {
                   : tr('Stell eine Frage zu deinen Notizen. Passende Einträge werden vorher ohne LLM herausgesucht, nur diese bekommt das Modell zu sehen.')}
             </div>
             <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-              {EXAMPLES[mode].map((e) => (
+              {(mode === 'edit' && merge ? [tr('Führe die beiden zusammen, es ist dieselbe Person')] : EXAMPLES[mode]).map((e) => (
                 <button key={e} className="btn small ghost" onClick={() => (setInput(e.replace(' …', ' ')), inputRef.current?.focus())}>
                   {e}
                 </button>
@@ -375,6 +393,15 @@ export function ChatPage() {
               {m.content && <AnswerText text={m.content} sources={m.sources ?? []} vault={vault} />}
               {m.proposal && (
                 <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  {m.proposal.merge && (
+                    <ul className="small merge-info">
+                      <li>{tr('„{other}“ geht in „{title}“ auf und kommt danach in den Papierkorb.', { other: m.proposal.merge.other_title, title: m.proposal.note_title })}</li>
+                      {m.proposal.merge.aliases.length > 0 && <li>{tr('Neue Aliasse für „{title}“: {aliases} – alte Links finden die Notiz weiter.', { title: m.proposal.note_title, aliases: m.proposal.merge.aliases.join(', ') })}</li>}
+                      {m.proposal.merge.links > 0 && <li>{tr('{n} Notiz(en) mit Links auf „{other}“ werden auf „{title}“ umgestellt.', { n: m.proposal.merge.links, other: m.proposal.merge.other_title, title: m.proposal.note_title })}</li>}
+                      {m.proposal.merge.properties.length > 0 && <li>{tr('Übernommene Eigenschaften: {list}', { list: m.proposal.merge.properties.join(', ') })}</li>}
+                      {m.proposal.merge.mode === 'plain' && <li>{tr('Ohne KI: Der Text wird als eigener Abschnitt angehängt.')}</li>}
+                    </ul>
+                  )}
                   <DiffView diff={m.proposal.diff} />
                   {m.proposalState === 'open' && (
                     <>
@@ -451,12 +478,31 @@ export function ChatPage() {
           void ask(input)
         }}
       >
-        {mode === 'edit' && !focus && (
+        {mode === 'edit' && (!focus || pickingMerge) && (
           <div className="stack" style={{ gap: 6, marginBottom: 6 }}>
-            <input className="input" placeholder={tr('Welche Notiz? Titel eingeben …')} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={tr('Notiz auswählen')} />
+            <div className="row">
+              <input
+                className="input grow"
+                placeholder={pickingMerge ? tr('Mit welcher Notiz zusammenführen? Titel eingeben …') : tr('Welche Notiz? Titel eingeben …')}
+                value={pick}
+                onChange={(e) => setPick(e.target.value)}
+                aria-label={tr('Notiz auswählen')}
+              />
+              {pickingMerge && (
+                <button type="button" className="btn small ghost" onClick={() => (setPickingMerge(false), setPick(''))}>
+                  {tr('Abbrechen')}
+                </button>
+              )}
+            </div>
             <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
               {picks.map((n) => (
-                <button key={n.id} type="button" className="chip" style={{ cursor: 'pointer' }} onClick={() => (setFocus(n), setPick(''), inputRef.current?.focus())}>
+                <button
+                  key={n.id}
+                  type="button"
+                  className="chip"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => (pickingMerge ? (setMerge(n), setPickingMerge(false)) : setFocus(n), setPick(''), inputRef.current?.focus())}
+                >
                   <TypeDot type={n.type} /> {n.title}
                 </button>
               ))}
@@ -468,10 +514,35 @@ export function ChatPage() {
             <span className="muted">{mode === 'edit' ? tr('Bearbeiten:') : tr('Fragen zu')}</span>
             <span className="chip accent">
               <TypeDot type={focus.type} /> {focus.title}
-              <button type="button" className="btn ghost small" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => setFocus(null)} aria-label={tr('Fokus entfernen')}>
+              <button type="button" className="btn ghost small" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => (setFocus(null), setMerge(null))} aria-label={tr('Fokus entfernen')}>
                 ×
               </button>
             </span>
+            {mode === 'edit' && !merge && !pickingMerge && (
+              <button type="button" className="btn small ghost" onClick={() => setPickingMerge(true)}>
+                {tr('+ Zusammenführen mit …')}
+              </button>
+            )}
+            {mode === 'edit' && merge && (
+              <>
+                <button
+                  type="button"
+                  className="btn small ghost"
+                  title={tr('Tauschen, welche Notiz bleibt')}
+                  aria-label={tr('Tauschen, welche Notiz bleibt')}
+                  onClick={() => (setFocus(merge), setMerge(focus))}
+                >
+                  ⇄
+                </button>
+                <span className="muted">{tr('nimmt auf:')}</span>
+                <span className="chip">
+                  <TypeDot type={merge.type} /> {merge.title}
+                  <button type="button" className="btn ghost small" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => setMerge(null)} aria-label={tr('Zusammenführen abbrechen')}>
+                    ×
+                  </button>
+                </span>
+              </>
+            )}
           </div>
         )}
         <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -488,6 +559,8 @@ export function ChatPage() {
                   ? focus
                     ? openProposal
                       ? tr('Was soll anders sein?')
+                      : merge
+                        ? tr('Wie sollen „{title}“ und „{other}“ zusammengeführt werden?', { title: focus.title, other: merge.title })
                       : tr('Was soll ich an {title} ändern?', { title: focus.title })
                     : tr('Zuerst oben eine Notiz auswählen')
                   : focus

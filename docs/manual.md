@@ -136,8 +136,11 @@ use the **quick switcher** (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Structured queries ar
 
 ### Graph, calendar, inbox
 
-- **Graph:** all notes and their connections. Show or hide types with the chips at the top, zoom with the mouse wheel
-  or two fingers, drag points, click to open the note; pointing at a point lights up its connections.
+- **Graph:** all notes and their connections. At the top, choose whether to colour by **type** or by **folder**
+  (folder is preselected for notebooks with only one type); each colour forms its own area. Show or hide groups with the
+  chips, zoom with the mouse wheel or two fingers, drag points. On a computer, pointing at a point lights up its
+  connections and a click opens the note; on a phone the first tap highlights, the second opens. The arrangement is
+  calculated once on first opening and then remembered in the browser.
 - **Calendar** (plugin): month and list view, **+ Event** or double-click a day; connect calendar apps and Home
   Assistant via CalDAV under Settings.
 - **Inbox** and **Proposals** (with the AI curator): submit texts and documents, the curator sorts them in; accept,
@@ -383,6 +386,13 @@ e.g. “Fix spelling and grammar”, “Structure the text with subheadings” o
 2. **Apply** saves the note (with an entry in its versions, so it can be undone), **Discard** leaves it unchanged.
 3. Instead of applying you can simply keep writing (“shorter”, “don't change the second paragraph”) – you then get a
    revised proposal that replaces the previous one.
+
+**Merging two notes:** if the same thing exists twice (e.g. “Josh” and “Yoshi”), pick the note that should stay under
+**Edit**, then **+ Merge with …** and the second one (⇄ swaps which one stays). The proposal shows the merged text and
+lists what else happens: the second note's title and aliases become aliases of the first (old links still find it),
+links to the second note are changed, its properties are taken over, and it is moved to the trash. Only **Apply** does
+all of this. If both together are too long for the model, they are merged without AI: the second note's text is then
+added unchanged as a section of its own.
 
 So that small models work reliably, the model gets the note in numbered sections and returns only the changed
 sections; they are put together without the LLM. Sections managed by the curator or plugins stay untouched, and the
@@ -944,7 +954,7 @@ Additionally `q` for full text.
 | POST | `/vaults/{vault}/chat` | read | Answer a question → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Only the pre-selection without LLM → `{focus, sources, text, chars, budget, list_types}` |
 | POST | `/help/chat` | signed in | Question about using BasaltNotes, answered from the manual `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; as a stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
-| POST | `/vaults/{vault}/chat/edit` | write | Propose an improvement `{note_id, instruction, replaces?, stream?}` → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; unless `"stream": false`, as server-sent events (`start`, `done`, `error`). `replaces`: previous proposal being revised |
+| POST | `/vaults/{vault}/chat/edit` | write | Propose an improvement `{note_id, instruction, merge_id?, replaces?, stream?}` (`merge_id`: second note merged into `note_id`; the answer then contains `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; unless `"stream": false`, as server-sent events (`start`, `done`, `error`). `replaces`: previous proposal being revised |
 | POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Apply a proposal from the chat (saves; 409 if the note changed in the meantime) or discard it |
 
 Body: `{"question": "Who is Kefir?", "history": [{role, content}], "previous": ["<focus of the last answer>"], "focus": ["<note ID>"], "campaign": "Curse of Strahd", "stream": false, "include_context": false}`.

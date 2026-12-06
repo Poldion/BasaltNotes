@@ -430,7 +430,7 @@ export class Search {
 
   graph(v: Vault, opts: { campaign?: string; types?: string[]; visibility?: Access }) {
     const params: any[] = [v.id]
-    let sql = 'SELECT n.id, n.title, n.type, n.campaign FROM notes n WHERE n.vault = ?'
+    let sql = 'SELECT n.id, n.title, n.type, n.campaign, n.path FROM notes n WHERE n.vault = ?'
     if (opts.campaign) {
       sql += ' AND lower(n.campaign) = lower(?)'
       params.push(opts.campaign)

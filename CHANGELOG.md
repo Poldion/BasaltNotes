@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.31.0] – 2026-12-06
+
+### Added
+
+- Merge two notes with AI (chat → Edit → “+ Merge with …”): the AI combines both texts into the note that stays; the
+  other note's title becomes an alias, links to it are changed, its properties are taken over and it goes to the
+  trash – all only after you apply the proposal. Notes too long for the model are merged without AI instead.
+
+### Changed
+
+- Graph: it is arranged once (with progress) and then stays still instead of moving all the time; the arrangement is
+  remembered, so it opens instantly the next time. It is only redrawn when something changes, which makes it smooth on
+  phones and with large notebooks.
+- Graph: colour by type or by folder (folder is preselected for notebooks with a single type, e.g. a rulebook); each
+  colour gets its own area. Dense areas no longer blur into a bright spot.
+- Graph on phones: the first tap highlights a note and names its neighbours, the second tap opens it.
+- The travelling pulses only run on computers and for graphs up to 400 notes.
+
 ## [0.30.0] – 2026-12-06
 
 ### Added

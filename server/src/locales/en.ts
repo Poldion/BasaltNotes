@@ -3,6 +3,8 @@
  * (Name, Anzahl …) und wird in der Übersetzung in derselben Reihenfolge wieder eingesetzt.
  */
 export const EN: Record<string, string> = {
+  'Zum Zusammenführen zwei verschiedene Notizen auswählen.': 'Choose two different notes to merge.',
+  'Die zweite Notiz gibt es nicht mehr. Bitte den Vorschlag neu erstellen lassen.': 'The second note no longer exists. Please let it create a new proposal.',
   'Das Handbuch ist in dieser Installation nicht vorhanden.': 'The manual is not available in this installation.',
   'Auftrag fehlt.': 'Instruction is missing.',
   'Die Notiz wurde seit dem Vorschlag geändert. Bitte den Vorschlag neu erstellen lassen.': 'The note was changed after the proposal was made. Please let it create a new proposal.',

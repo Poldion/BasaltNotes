@@ -918,5 +918,22 @@
   "Nachbessern": "Revise",
   "Vorschlagen": "Propose",
   "Enter sendet. Gespeichert wird erst, wenn du einen Vorschlag übernimmst; jede Änderung lässt sich über die Versionen der Notiz zurückholen.": "Enter sends. Nothing is saved until you apply a proposal; every change can be undone through the note's versions.",
-  "Enter sendet, Umschalt+Enter für eine neue Zeile. Antworten stützen sich auf das Handbuch.": "Enter sends, Shift+Enter for a new line. Answers are based on the manual."
+  "Enter sendet, Umschalt+Enter für eine neue Zeile. Antworten stützen sich auf das Handbuch.": "Enter sends, Shift+Enter for a new line. Answers are based on the manual.",
+  "Weitere": "Others",
+  "Farbe nach": "Colour by",
+  "Farbe: Typ": "Colour: type",
+  "Farbe: Ordner": "Colour: folder",
+  "Ordne an … {p} %": "Arranging … {p} %",
+  "Mit welcher Notiz zusammenführen? Titel eingeben …": "Merge with which note? Type a title …",
+  "+ Zusammenführen mit …": "+ Merge with …",
+  "Tauschen, welche Notiz bleibt": "Swap which note stays",
+  "nimmt auf:": "takes in:",
+  "Zusammenführen abbrechen": "Cancel merge",
+  "„{other}“ geht in „{title}“ auf und kommt danach in den Papierkorb.": "“{other}” is merged into “{title}” and then moved to the trash.",
+  "Neue Aliasse für „{title}“: {aliases} – alte Links finden die Notiz weiter.": "New aliases for “{title}”: {aliases} – old links still find the note.",
+  "{n} Notiz(en) mit Links auf „{other}“ werden auf „{title}“ umgestellt.": "{n} note(s) linking to “{other}” are changed to link to “{title}”.",
+  "Übernommene Eigenschaften: {list}": "Properties taken over: {list}",
+  "Ohne KI: Der Text wird als eigener Abschnitt angehängt.": "Without AI: the text is added as a section of its own.",
+  "Wie sollen „{title}“ und „{other}“ zusammengeführt werden?": "How should “{title}” and “{other}” be merged?",
+  "Führe die beiden zusammen, es ist dieselbe Person": "Merge the two, it is the same person"
 }

@@ -1126,10 +1126,24 @@ export class Curator {
         after = composeNote(p.fmText, this.linkedBody(v, note.id, p.body, op.links ?? []).body)
         break
       case 'edit_note':
-        after = composeNote(p.fmText, op.body ?? p.body)
+        after = op.other_id ? this.mergedRaw(v, note, op) : composeNote(p.fmText, op.body ?? p.body)
         break
     }
     return { path: note.path, before: note.raw, after }
+  }
+
+  /**
+   * Zusammenführung aus dem Chat: neuer Text der bleibenden Notiz, dazu Eigenschaften und Aliasse der anderen und deren
+   * verwaltete Bereiche. Bei „plain“ (ohne KI) kommt auch ihr übriger Text als eigener Abschnitt dazu.
+   */
+  mergedRaw(v: Vault, keep: Note, op: Operation): string {
+    const other = v.readNote(op.other_id!)
+    const p = parseNote(keep.raw)
+    if (!other) return composeNote(p.fmText, op.body ?? p.body)
+    const plan = mergePlan(keep, other)
+    let body = op.body ?? p.body
+    for (const b of plan.blocks) if (op.merge_mode === 'plain' || b.key !== `merge:${other.id}`) body = setBlock(body, { ...b, updated: b.updated ?? nowIso().slice(0, 16) })
+    return composeNote(Object.keys(plan.frontmatter).length ? mergeFrontmatterText(p.fmText, plan.frontmatter) : p.fmText, body)
   }
 
   diff(v: Vault, op: Operation): string {
@@ -1221,6 +1235,17 @@ export class Curator {
         if (!note) throw notFound('Notiz')
         // Wurde die Notiz seit dem Vorschlag geändert, würde das Übernehmen diese Änderungen überschreiben
         if (op.base_version && op.base_version !== note.version) throw new ApiError('conflict', 'Die Notiz wurde seit dem Vorschlag geändert. Bitte den Vorschlag neu erstellen lassen.')
+        if (op.other_id) {
+          const other = v.readNote(op.other_id)
+          if (!other) throw new ApiError('conflict', 'Die zweite Notiz gibt es nicht mehr. Bitte den Vorschlag neu erstellen lassen.')
+          if (op.other_version && op.other_version !== other.version) throw new ApiError('conflict', 'Die Notiz wurde seit dem Vorschlag geändert. Bitte den Vorschlag neu erstellen lassen.')
+          // Erst die bleibende Notiz schreiben, dann Links umstellen, zuletzt die andere in den Papierkorb
+          await v.replaceNote(note.id, { raw: this.mergedRaw(v, note, op) }, note.version, wo)
+          const kept = v.readNote(note.id)!
+          await v.retargetLinks(other.id, kept.title, wo)
+          await v.deleteNote(other.id, wo)
+          return { updated: note.id }
+        }
         const p = parseNote(note.raw)
         await v.replaceNote(note.id, { raw: composeNote(p.fmText, op.body ?? p.body) }, note.version, wo)
         return { updated: note.id }
@@ -1707,7 +1732,7 @@ export function proposalTitle(op: Operation): string {
     case 'link_mentions':
       return `Verknüpfen in ${t}: ${(op.links ?? []).join(', ')}`
     case 'edit_note':
-      return `Bearbeiten: ${t}`
+      return op.other_id ? `Zusammenführen: ${op.other_title} → ${t}` : `Bearbeiten: ${t}`
   }
   return t
 }

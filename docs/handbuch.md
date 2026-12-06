@@ -135,8 +135,11 @@ API (`POST /vaults/{vault}/query`).
 
 ### Graph, Kalender, Eingang
 
-- **Graph:** alle Notizen und ihre Verbindungen. Typen über die Chips oben ein- und ausblenden, mit dem Mausrad bzw.
-  zwei Fingern zoomen, Punkte ziehen, Klick öffnet die Notiz; beim Zeigen auf einen Punkt leuchten seine Verbindungen auf.
+- **Graph:** alle Notizen und ihre Verbindungen. Oben umschalten, ob nach **Typ** oder nach **Ordner** eingefärbt wird
+  (bei Notizbüchern mit nur einem Typ ist Ordner voreingestellt); jede Farbe bildet ihren eigenen Bereich. Über die Chips
+  Gruppen ein- und ausblenden, mit dem Mausrad bzw. zwei Fingern zoomen, Punkte ziehen. Am Rechner leuchten beim Zeigen
+  auf einen Punkt seine Verbindungen auf, ein Klick öffnet die Notiz; am Handy hebt der erste Tipp hervor, der zweite
+  öffnet. Die Anordnung wird beim ersten Öffnen einmal berechnet und dann im Browser gemerkt.
 - **Kalender** (Plugin): Monats- und Listenansicht, **+ Termin** oder Doppelklick auf einen Tag; Anbindung an
   Kalender-Apps und Home Assistant per CalDAV unter Einstellungen.
 - **Eingang** und **Vorschläge** (mit KI-Kurator): Texte und Dokumente einliefern, der Kurator sortiert sie ein;
@@ -386,6 +389,13 @@ werden soll – z. B. „Korrigiere Rechtschreibung und Grammatik“, „Glieder
    lässt sie unverändert.
 3. Statt zu übernehmen kann man einfach weiterschreiben („kürzer“, „den zweiten Absatz nicht ändern“) – dann kommt ein
    nachgebesserter Vorschlag, der den vorigen ersetzt.
+
+**Zwei Notizen zusammenführen:** Gibt es dieselbe Sache doppelt (z. B. „Josh“ und „Yoshi“), wählt man unter
+**Bearbeiten** die Notiz, die bleiben soll, dann **+ Zusammenführen mit …** und die zweite (⇄ tauscht, welche bleibt).
+Der Vorschlag zeigt den zusammengeführten Text und listet, was sonst passiert: Titel und Aliasse der zweiten Notiz
+werden Aliasse der ersten (alte Links finden sie weiter), Links auf die zweite werden umgestellt, ihre Eigenschaften
+übernommen, und sie kommt in den Papierkorb. Erst **Übernehmen** führt alles aus. Sind beide zusammen zu lang für das
+Modell, wird ohne KI zusammengeführt: Der Text der zweiten Notiz kommt dann unverändert als eigener Abschnitt dazu.
 
 Damit auch kleine Modelle zuverlässig arbeiten, bekommt das Modell die Notiz in nummerierten Abschnitten und gibt nur
 die geänderten Abschnitte zurück; zusammengesetzt wird ohne LLM. Vom Kurator oder von Plugins verwaltete Bereiche
@@ -947,7 +957,7 @@ Zusätzlich `q` für Volltext.
 | POST | `/vaults/{vault}/chat` | read | Frage beantworten → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Nur die Vorauswahl ohne LLM → `{focus, sources, text, chars, budget, list_types}` |
 | POST | `/help/chat` | angemeldet | Frage zur Bedienung, beantwortet aus dem Handbuch `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; als Stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
-| POST | `/vaults/{vault}/chat/edit` | write | Verbesserung vorschlagen `{note_id, instruction, replaces?, stream?}` → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; ohne `"stream": false` als Server-Sent Events (`start`, `done`, `error`). `replaces`: voriger Vorschlag, der nachgebessert wird |
+| POST | `/vaults/{vault}/chat/edit` | write | Verbesserung vorschlagen `{note_id, instruction, merge_id?, replaces?, stream?}` (`merge_id`: zweite Notiz, die in `note_id` aufgeht; die Antwort enthält dann `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; ohne `"stream": false` als Server-Sent Events (`start`, `done`, `error`). `replaces`: voriger Vorschlag, der nachgebessert wird |
 | POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Vorschlag aus dem Chat übernehmen (speichert, 409 wenn die Notiz inzwischen geändert wurde) bzw. verwerfen |
 
 Body: `{"question": "Wer ist Kefir?", "history": [{role, content}], "previous": ["<focus der letzten Antwort>"], "focus": ["<Notiz-ID>"], "campaign": "Regarion", "stream": false, "include_context": false}`.

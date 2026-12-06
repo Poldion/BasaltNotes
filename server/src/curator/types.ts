@@ -97,6 +97,9 @@ export interface Operation {
   body?: string
   base_version?: string
   instruction?: string
+  /** edit_note als Zusammenführung: other_id/other_title wird aufgelöst; ai = Text schon von der KI verbunden, plain = anhängen */
+  other_version?: string
+  merge_mode?: 'ai' | 'plain'
 }
 
 export interface Resolution {
