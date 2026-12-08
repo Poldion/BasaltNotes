@@ -36,6 +36,7 @@ interface MergeInfo {
 
 interface Proposal {
   merge?: MergeInfo
+  fields?: { name: string; label: string; value: string }[]
   id: string
   title: string
   note_id: string
@@ -154,6 +155,17 @@ export function ChatPage() {
     inputRef.current?.focus()
   }, [vault, params])
 
+  // „Mit KI neu ordnen“ aus dem Notizmenü: gleich loslegen, sobald die Notiz geladen ist
+  const autoReorder = useRef(params.get('action') === 'reorder')
+  useEffect(() => {
+    if (!autoReorder.current || !focus || mode !== 'edit' || busy) return
+    autoReorder.current = false
+    params.delete('action')
+    setParams(params, { replace: true })
+    void ask('', 'reorder')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, mode])
+
   useEffect(() => {
     try {
       sessionStorage.setItem(log.key, JSON.stringify(log.msgs.slice(-40)))
@@ -194,17 +206,18 @@ export function ChatPage() {
   // Offener Vorschlag: eine weitere Nachricht bessert ihn nach
   const openProposal = mode === 'edit' ? [...msgs].reverse().find((m) => m.proposal && m.proposalState === 'open')?.proposal ?? null : null
 
-  const ask = async (question: string) => {
+  /** action „reorder“: Notiz neu ordnen; der Text ist dann ein optionales Kriterium („chronologisch“) */
+  const ask = async (question: string, action?: 'reorder') => {
     const q = question.trim()
-    if (!q || busy) return
+    if ((!q && action !== 'reorder') || busy) return
     if (mode === 'edit' && !focus) return
     const history = msgs.filter((m) => m.content && (m.role === 'user' || m.state === 'done')).map((m) => ({ role: m.role, content: m.content }))
     const previous = [...msgs].reverse().find((m) => m.role === 'assistant' && m.focus?.length)?.focus
     follow.current = true
-    const replaces = openProposal?.id ?? null
+    const replaces = action ? null : (openProposal?.id ?? null)
     setMsgs((all) => [
       ...all.map((m) => (replaces && m.proposal?.id === replaces ? { ...m, proposalState: 'superseded' as const } : m)),
-      { role: 'user', content: q },
+      { role: 'user', content: action === 'reorder' ? (q ? `${tr('Neu ordnen')}: ${q}` : tr('Neu ordnen')) : q },
       { role: 'assistant', content: '', state: mode === 'edit' ? 'waiting' : 'searching' },
     ])
     setInput('')
@@ -234,7 +247,7 @@ export function ChatPage() {
       if (mode === 'edit') {
         await apiStream(
           `/vaults/${enc(vault)}/chat/edit`,
-          { note_id: focus!.id, merge_id: merge?.id ?? null, instruction: q, replaces, stream: true },
+          { note_id: focus!.id, merge_id: merge?.id ?? null, action: action ?? null, instruction: q, replaces: action ? null : replaces, stream: true },
           (event, data) => {
             if (event === 'done') update((m) => ({ ...m, content: data.summary, proposal: data.proposal, proposalState: data.proposal ? 'open' : undefined, state: 'done' }))
             else common(event, data)
@@ -393,6 +406,11 @@ export function ChatPage() {
               {m.content && <AnswerText text={m.content} sources={m.sources ?? []} vault={vault} />}
               {m.proposal && (
                 <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  {!!m.proposal.fields?.length && (
+                    <ul className="small merge-info">
+                      <li>{tr('Eigenschaften ergänzt: {list}', { list: m.proposal.fields.map((f) => `${f.label} = ${f.value}`).join(', ') })}</li>
+                    </ul>
+                  )}
                   {m.proposal.merge && (
                     <ul className="small merge-info">
                       <li>{tr('„{other}“ geht in „{title}“ auf und kommt danach in den Papierkorb.', { other: m.proposal.merge.other_title, title: m.proposal.note_title })}</li>
@@ -580,9 +598,21 @@ export function ChatPage() {
               {tr('Stopp')}
             </button>
           ) : (
-            <button type="submit" className="btn primary" disabled={!input.trim() || (mode === 'edit' && !focus)}>
-              {mode === 'edit' ? (openProposal ? tr('Nachbessern') : tr('Vorschlagen')) : tr('Fragen')}
-            </button>
+            <>
+              {mode === 'edit' && focus && !merge && !openProposal && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void ask(input, 'reorder')}
+                  title={tr('Ordnet die Notiz neu, ohne den Text zu ändern. Optional oben ein Kriterium eingeben, z. B. „chronologisch“.')}
+                >
+                  {tr('Neu ordnen')}
+                </button>
+              )}
+              <button type="submit" className="btn primary" disabled={!input.trim() || (mode === 'edit' && !focus)}>
+                {mode === 'edit' ? (openProposal ? tr('Nachbessern') : tr('Vorschlagen')) : tr('Fragen')}
+              </button>
+            </>
           )}
         </div>
         <div className="small faint" style={{ marginTop: 4 }}>

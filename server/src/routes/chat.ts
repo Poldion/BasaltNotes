@@ -175,11 +175,11 @@ export const registerChat: Register = (app, s) => {
     {
       schema: {
         tags: T.search,
-        summary: 'Verbesserung einer Notiz vorschlagen {note_id, instruction, merge_id?, replaces?} → Vorschlag mit Diff (noch nicht gespeichert); als Server-Sent Events (start, done, error). merge_id: zweite Notiz, die in note_id aufgeht; replaces: voriger Vorschlag, der nachgebessert wird',
+        summary: 'Verbesserung einer Notiz vorschlagen {note_id, instruction, merge_id?, action?: "reorder", replaces?} → Vorschlag mit Diff (noch nicht gespeichert); als Server-Sent Events (start, done, error). merge_id: zweite Notiz, die in note_id aufgeht; replaces: voriger Vorschlag, der nachgebessert wird',
         body: {
           type: 'object',
           required: ['note_id', 'instruction'],
-          properties: { note_id: { type: 'string' }, merge_id: { type: ['string', 'null'] }, instruction: { type: 'string', minLength: 1, maxLength: 2000 }, replaces: { type: ['string', 'null'] }, stream: { type: 'boolean' } },
+          properties: { note_id: { type: 'string' }, merge_id: { type: ['string', 'null'] }, action: { type: ['string', 'null'], enum: ['reorder', null] }, instruction: { type: 'string', maxLength: 2000 }, replaces: { type: ['string', 'null'] }, stream: { type: 'boolean' } },
         },
       },
     },
@@ -188,7 +188,7 @@ export const registerChat: Register = (app, s) => {
       const b = req.body as any
       // Nur ganze Notizen, die dieser Zugang lesen darf (Spieler-Sicht hat hier nichts zu suchen)
       if (visibilityOf(req) === 'players') throw new ApiError('forbidden', 'Fehlende Berechtigung: write.')
-      const input = { noteId: String(b.note_id), instruction: String(b.instruction), replaces: b.replaces ?? null, mergeId: b.merge_id ?? null, lang: requestLang(req) }
+      const input = { noteId: String(b.note_id), instruction: String(b.instruction), replaces: b.replaces ?? null, mergeId: b.merge_id ?? null, action: b.action === 'reorder' ? ('reorder' as const) : null, lang: requestLang(req) }
       if (b.stream === false) return s.edit!.propose(v.id, input)
       await sse(req, reply, s.config.corsOrigins, async (send, signal) => {
         send('start', {})

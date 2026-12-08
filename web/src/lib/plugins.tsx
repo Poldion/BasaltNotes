@@ -63,7 +63,27 @@ export interface PluginSettings {
   component: ComponentType
 }
 
+export interface NoteInfo {
+  vault: string
+  id: string
+  title: string
+  type: string
+  path: string
+  frontmatter: Record<string, any>
+}
+
+export interface PluginNoteAction {
+  plugin: string
+  id: string
+  label: string
+  icon?: string
+  order?: number
+  visible?: (note: NoteInfo) => boolean
+  run: (note: NoteInfo) => void | Promise<void>
+}
+
 export const registry = {
+  noteActions: [] as PluginNoteAction[],
   pages: [] as PluginPage[],
   nav: [] as PluginNav[],
   settings: [] as PluginSettings[],
@@ -105,6 +125,10 @@ function contextFor(id: string) {
     },
     registerTranslations(l: Lang, dict: Record<string, string>) {
       addTranslations(l, dict)
+    },
+    registerNoteAction(action: Omit<PluginNoteAction, 'plugin'>) {
+      registry.noteActions.push({ ...action, plugin: id })
+      registry.noteActions.sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
     },
   }
 }

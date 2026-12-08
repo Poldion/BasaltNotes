@@ -100,6 +100,8 @@ export interface Operation {
   /** edit_note als Zusammenführung: other_id/other_title wird aufgelöst; ai = Text schon von der KI verbunden, plain = anhängen */
   other_version?: string
   merge_mode?: 'ai' | 'plain'
+  /** edit_note aus „Neu ordnen“ (Nachbessern bleibt dann beim Neuordnen) */
+  action?: 'reorder'
 }
 
 export interface Resolution {

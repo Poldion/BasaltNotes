@@ -94,7 +94,8 @@ fields, folder and template are created under vault settings → Types.
 
 At the top right of the note: **Link mentions …**, **Run through curator …** (with the AI curator), **Ask about this
 note …** and **Improve with AI …** (with the AI chat), **Copy wiki link**, **Copy embed link**, **Download as
-Markdown**, **Reload** and **Move to trash**.
+Markdown**, **Reload** and **Move to trash**. With the AI chat also **Rearrange with AI …**, with the calendar plugin
+for events **Download as calendar file (.ics)**.
 
 ### Files and folders
 
@@ -143,6 +144,12 @@ use the **quick switcher** (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Structured queries ar
   calculated once on first opening and then remembered in the browser.
 - **Calendar** (plugin): month and list view, **+ Event** or double-click a day; connect calendar apps and Home
   Assistant via CalDAV under Settings.
+- **Taking events into your own calendar:** in an event note **⋯ → Download as calendar file (.ics)**; on the
+  calendar page **Export (.ics)** for the shown period or all upcoming events (12 months, from the notebook or, with
+  “all notebooks”, from all). The file can be imported into any calendar app (on a phone e.g. Samsung Calendar, on a
+  computer Google Calendar via *Settings → Import*, Outlook, Apple Calendar, Thunderbird). Recurring events stay a
+  series, the note text becomes the description; tasks are not included. It is a copy – only CalDAV keeps later
+  changes in sync.
 - **Inbox** and **Proposals** (with the AI curator): submit texts and documents, the curator sorts them in; accept,
   edit or reject proposals. See [AI curator](#ai-curator).
 
@@ -387,6 +394,15 @@ e.g. “Fix spelling and grammar”, “Structure the text with subheadings” o
 3. Instead of applying you can simply keep writing (“shorter”, “don't change the second paragraph”) – you then get a
    revised proposal that replaces the previous one.
 
+**Rearranging:** in the note menu **⋯ → Rearrange with AI …** or under **Edit** with the **Rearrange** button
+(optionally with a criterion in the input, e.g. “chronological” or “most important first”). BasaltNotes splits the
+note into building blocks – paragraphs, list items, tables, also the items in curator sections –, the model only
+returns a new outline with headings, and the note is put together from the original blocks: the wording stays the
+same, anything forgotten ends up under “More”. Duplicates are only removed if their content really is already there
+elsewhere. What was for the game master only goes into DM sections and stays hidden from players; the source labels
+of curator sections (“from Session 1”) are dropped. Rearranging also fills empty properties of the type from the text
+(e.g. race and class of a character) – only what is actually written there.
+
 **Merging two notes:** if the same thing exists twice (e.g. “Josh” and “Yoshi”), pick the note that should stay under
 **Edit**, then **+ Merge with …** and the second one (⇄ swaps which one stays). The proposal shows the merged text and
 lists what else happens: the second note's title and aliases become aliases of the first (old links still find it),
@@ -461,7 +477,8 @@ of your own cannot replace a built-in one (the same `id` is ignored).
 **UI part** (`web`, ESM in the browser): exports `default function activate(ctx)` with
 `ctx.registerPage({ path, scope: 'vault'|'global', component })` (page under `/<vault>/<path>` or `/p/<path>`),
 `ctx.registerNav({ id, label, icon, path, order })` (sidebar), `ctx.registerSettings({ id, component })`
-(card under Settings) and `ctx.registerTranslations(lang, dict)` (own translations for `tr()`). React,
+(card under Settings), `ctx.registerNoteAction({ id, label, icon?, order?, visible?(note), run(note) })` (entry in the
+note menu ⋯; `note` = `{vault, id, title, type, path, frontmatter}`) and `ctx.registerTranslations(lang, dict)` (own translations for `tr()`). React,
 `react-router-dom` and `@basaltnotes/plugin-sdk/web` (`api`, `useApp`, `useTypes`, `useVaultEvents`, `Modal`,
 `Spinner`, `TypeDot`, `tr`, `lang`, `locale` …) are provided by the app – don't bundle them.
 
@@ -833,6 +850,8 @@ and admin rights only work without an area.
 |---|---|---|---|
 | GET | `/vaults/{vault}/calendar` | read | Calendar (plugin “Calendar & CalDAV”) `?from=YYYY-MM-DD&to=YYYY-MM-DD` (default: −7 to +42 days, at most 400 days) → `{items: [{id, note_id, vault, title, type, start, end, all_day, location, done, status, recurrence, field}]}`. The source is a type's first date field: `start` (+`end`, `all_day`, `recurrence`: täglich/wöchentlich/monatlich/jährlich, `until`), `date`, `due` (tasks, `done` from `status`), `planned_for`. Times are local time (`YYYY-MM-DDTHH:mm`), recurrences are expanded |
 | GET | `/calendar` | signed in | The same across all accessible notebooks (`?vaults=a,b` to narrow down) |
+| GET | `/vaults/{vault}/calendar/export/{id}` | read | One event as a calendar file (`text/calendar`, download) |
+| GET | `/calendar/export` | signed in | Events of a period as one calendar file `?from&to` (default: one year from today), `?vaults=a,b`; series as RRULE, without tasks |
 | POST | `/vaults/{vault}/capture` | write | Quickly store text `{text, to?: "journal"\|"list"\|"note", list?, title?, heading?}` – default: a line with the time in today's journal; with `list` as an item on the list with this title |
 | POST | `/vaults/{vault}/journal/today` | write | Journal entry for today (or `{date: "YYYY-MM-DD"}`) – created if necessary → note + `created` |
 | GET | `/vaults/{vault}/notes/{id}/tasks` | read | Tasks of the note (`- [ ] …`) → `{items: [{index, checked, text}], version}` |
@@ -954,7 +973,7 @@ Additionally `q` for full text.
 | POST | `/vaults/{vault}/chat` | read | Answer a question → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Only the pre-selection without LLM → `{focus, sources, text, chars, budget, list_types}` |
 | POST | `/help/chat` | signed in | Question about using BasaltNotes, answered from the manual `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; as a stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
-| POST | `/vaults/{vault}/chat/edit` | write | Propose an improvement `{note_id, instruction, merge_id?, replaces?, stream?}` (`merge_id`: second note merged into `note_id`; the answer then contains `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; unless `"stream": false`, as server-sent events (`start`, `done`, `error`). `replaces`: previous proposal being revised |
+| POST | `/vaults/{vault}/chat/edit` | write | Propose an improvement `{note_id, instruction, merge_id?, action?: "reorder", replaces?, stream?}` (`action: "reorder"`: rearrange, `instruction` is then an optional criterion; the answer may contain `proposal.fields`) (`merge_id`: second note merged into `note_id`; the answer then contains `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; unless `"stream": false`, as server-sent events (`start`, `done`, `error`). `replaces`: previous proposal being revised |
 | POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Apply a proposal from the chat (saves; 409 if the note changed in the meantime) or discard it |
 
 Body: `{"question": "Who is Kefir?", "history": [{role, content}], "previous": ["<focus of the last answer>"], "focus": ["<note ID>"], "campaign": "Curse of Strahd", "stream": false, "include_context": false}`.

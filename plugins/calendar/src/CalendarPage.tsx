@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, enc, qs, useApp, useTypes, useVaultEvents, Modal, Spinner, TypeDot } from '@basaltnotes/plugin-sdk/web'
 import { locale, tr } from '@basaltnotes/plugin-sdk/web'
+import { downloadIcs } from './ics.js'
 
 interface CalItem {
   id: string
@@ -64,6 +65,7 @@ export function CalendarPage() {
   const [selected, setSelected] = useState(today)
   const [items, setItems] = useState<CalItem[] | null>(null)
   const [create, setCreate] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   // Monatsraster: von Montag vor dem 1. bis Sonntag nach dem Monatsende
   const grid = useMemo(() => {
@@ -154,12 +156,25 @@ export function CalendarPage() {
             {tr('Liste')}
           </button>
         </div>
+        <button className="btn small" onClick={() => setExporting(true)} title={tr('Termine als Kalenderdatei für andere Kalender-Apps')}>
+          {tr('Exportieren (.ics)')}
+        </button>
         {canCreate && (
           <button className="btn primary small" onClick={() => setCreate(selected)}>
             {tr('+ Termin')}
           </button>
         )}
       </div>
+      {exporting && (
+        <ExportDialog
+          scope={all ? null : vault}
+          scopeLabel={all ? tr('alle Notizbücher') : vaultName(vault)}
+          shown={range}
+          today={today}
+          onClose={() => setExporting(false)}
+          onError={(m) => toast(m, 'error')}
+        />
+      )}
 
       {view === 'month' && (
         <>
@@ -345,6 +360,54 @@ function NewEvent({ vault, date, onClose, onCreated, onOpen }: { vault: string; 
             ))}
           </select>
         </label>
+      </div>
+    </Modal>
+  )
+}
+
+/** Termine als .ics exportieren: angezeigter Zeitraum oder alle kommenden (ein Jahr). Wiederkehrende als Serie. */
+function ExportDialog({
+  scope,
+  scopeLabel,
+  shown,
+  today,
+  onClose,
+  onError,
+}: {
+  scope: string | null
+  scopeLabel: string
+  shown: { from: string; to: string }
+  today: string
+  onClose: () => void
+  onError: (message: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const fmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+  const run = async (from: string, to: string) => {
+    setBusy(true)
+    try {
+      await downloadIcs(`/calendar/export${qs({ from, to, vaults: scope ?? undefined })}`, `${tr('Termine')} ${scopeLabel} ${from} – ${to}`)
+      onClose()
+    } catch (e) {
+      onError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const yearLater = addDays(today, 365)
+  return (
+    <Modal title={tr('Termine exportieren')} onClose={onClose}>
+      <div className="modal-body stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          {tr('Erzeugt eine Kalenderdatei (.ics) mit den Terminen aus {scope}. Die Datei lässt sich in jede Kalender-App importieren (Google Kalender am Rechner: Einstellungen → Importieren). Wiederkehrende Termine bleiben eine Serie; Aufgaben sind nicht enthalten.', { scope: scopeLabel })}
+        </p>
+        <button className="btn" disabled={busy} onClick={() => void run(shown.from, shown.to)}>
+          {tr('Angezeigter Zeitraum ({from} – {to})', { from: fmt(shown.from), to: fmt(shown.to) })}
+        </button>
+        <button className="btn primary" disabled={busy} onClick={() => void run(today, yearLater)}>
+          {tr('Alle kommenden Termine (12 Monate)')}
+        </button>
+        {busy && <Spinner />}
       </div>
     </Modal>
   )

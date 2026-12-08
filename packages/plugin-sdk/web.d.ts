@@ -19,6 +19,25 @@ export interface WebPluginContext {
   registerSettings(card: { id: string; title?: string; adminOnly?: boolean; component: ComponentType }): void
   /** Übersetzungen für tr(): Schlüssel = deutscher Text, z. B. registerTranslations('en', { 'Mein Text': 'My text' }) */
   registerTranslations(lang: 'de' | 'en', dict: Record<string, string>): void
+  /** Eintrag im Notizmenü ⋯ (z. B. „Als Kalenderdatei herunterladen“); visible entscheidet je Notiz */
+  registerNoteAction(action: {
+    id: string
+    label: string
+    icon?: string
+    order?: number
+    visible?: (note: NoteInfo) => boolean
+    run: (note: NoteInfo) => void | Promise<void>
+  }): void
+}
+
+/** Die Notiz, für die ein Menüeintrag gilt */
+export interface NoteInfo {
+  vault: string
+  id: string
+  title: string
+  type: string
+  path: string
+  frontmatter: Record<string, any>
 }
 
 export type ActivatePlugin = (ctx: WebPluginContext) => void

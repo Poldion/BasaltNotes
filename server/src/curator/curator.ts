@@ -354,7 +354,7 @@ export class Curator {
       .map((t) => `${t} (${v.typeDef(t).label ?? t})`)
       .join(', ')
     const custom = profileOf(v)?.systemPrompt
-    if (custom) return custom({ group: campaign, types, hasType: (t) => !!v.config.types[t], knownNames, hint })
+    if (custom) return `${custom({ group: campaign, types, hasType: (t) => !!v.config.types[t], knownNames, hint })}\n${this.propertyHint(v)}`.trim()
     return [
       'Du sortierst Notizen und Besprechungsprotokolle in eine persönliche Wissensdatenbank ein. Gib NUR JSON nach dem Schema zurück.',
       `- Erkenne Entitäten der Typen: ${types}.`,
@@ -365,8 +365,28 @@ export class Curator {
       ...(v.config.types.event
         ? [`- Jeder konkrete Termin ist eine eigene Entität vom Typ event mit "properties.start" im Format JJJJ-MM-TT, mit Uhrzeit JJJJ-MM-TTTHH:mm. Heute ist der ${nowIso().slice(0, 10)}. Ohne erkennbares Datum keinen Termin anlegen.`]
         : []),
+      this.propertyHint(v),
       `Bekannte Namen: ${knownNames}`,
-    ].join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
+
+  /**
+   * Welche Eigenschaften es je Typ gibt (Name, Bezeichnung, erlaubte Werte) – sonst füllt das Modell z. B. Volk und
+   * Klasse eines Charakters nicht aus, weil es die Feldnamen (race, class) nicht kennt.
+   */
+  propertyHint(v: Vault): string {
+    const SKIP = new Set(['campaign', 'visibility'])
+    const lines = this.entityTypes(v)
+      .map((t) => {
+        const props = (v.typeDef(t).properties ?? []).filter((p) => !SKIP.has(p.name) && p.type !== 'players')
+        if (!props.length) return ''
+        return `${t}: ${props.map((p) => `${p.name} = ${p.label}${p.options?.length ? ` (${p.options.join('/')})` : ''}`).join(', ')}`
+      })
+      .filter(Boolean)
+    if (!lines.length) return ''
+    return ['- "properties" je Typ – ausfüllen, wenn der Text es eindeutig sagt (z. B. Volk und Klasse aus „Paladin Stufe 1 (Mensch)“), sonst weglassen; bei Auswahlfeldern nur die genannten Werte:', ...lines.map((l) => `  ${l}`)].join('\n')
   }
 
   /** Text in Abschnitte ≤ budget zerlegen (an Überschriften/Absätzen). */
@@ -1126,7 +1146,7 @@ export class Curator {
         after = composeNote(p.fmText, this.linkedBody(v, note.id, p.body, op.links ?? []).body)
         break
       case 'edit_note':
-        after = op.other_id ? this.mergedRaw(v, note, op) : composeNote(p.fmText, op.body ?? p.body)
+        after = op.other_id ? this.mergedRaw(v, note, op) : composeNote(op.frontmatter ? mergeFrontmatterText(p.fmText, op.frontmatter) : p.fmText, op.body ?? p.body)
         break
     }
     return { path: note.path, before: note.raw, after }
@@ -1247,7 +1267,7 @@ export class Curator {
           return { updated: note.id }
         }
         const p = parseNote(note.raw)
-        await v.replaceNote(note.id, { raw: composeNote(p.fmText, op.body ?? p.body) }, note.version, wo)
+        await v.replaceNote(note.id, { raw: composeNote(op.frontmatter ? mergeFrontmatterText(p.fmText, op.frontmatter) : p.fmText, op.body ?? p.body) }, note.version, wo)
         return { updated: note.id }
       }
     }
@@ -1732,7 +1752,7 @@ export function proposalTitle(op: Operation): string {
     case 'link_mentions':
       return `Verknüpfen in ${t}: ${(op.links ?? []).join(', ')}`
     case 'edit_note':
-      return op.other_id ? `Zusammenführen: ${op.other_title} → ${t}` : `Bearbeiten: ${t}`
+      return op.other_id ? `Zusammenführen: ${op.other_title} → ${t}` : op.action === 'reorder' ? `Neu ordnen: ${t}` : `Bearbeiten: ${t}`
   }
   return t
 }

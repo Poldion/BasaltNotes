@@ -90,7 +90,7 @@ function canWrite(req: FastifyRequest, v: Vault): boolean {
 
 // ------------------------------------------------------------ Sammlungen
 
-function eventTypes(v: Vault): string[] {
+export function eventTypes(v: Vault): string[] {
   return calendarTypes(v).filter((t) => t !== 'task')
 }
 
@@ -122,7 +122,7 @@ function resourceName(fm: Record<string, any>, id: string): string {
   return fm.dav_name ? String(fm.dav_name) : `${fm.ical_uid ? String(fm.ical_uid) : id}.ics`
 }
 
-function eventOf(v: Vault, row: { id: string; title: string; type: string; frontmatter: string; body?: string; updated?: string | null }): IcalEvent | null {
+export function eventOf(v: Vault, row: { id: string; title: string; type: string; frontmatter: string; body?: string; updated?: string | null }): IcalEvent | null {
   const fm = H.json<Record<string, any>>(row.frontmatter, {})
   const field = dateFieldOf(v, row.type, fm)
   if (!field) return null

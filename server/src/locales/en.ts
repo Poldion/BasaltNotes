@@ -3,6 +3,8 @@
  * (Name, Anzahl …) und wird in der Übersetzung in derselben Reihenfolge wieder eingesetzt.
  */
 export const EN: Record<string, string> = {
+  'Diese Notiz ist kein Termin.': 'This note is not an event.',
+  'Diese Notiz hat kein Datum.': 'This note has no date.',
   'Zum Zusammenführen zwei verschiedene Notizen auswählen.': 'Choose two different notes to merge.',
   'Die zweite Notiz gibt es nicht mehr. Bitte den Vorschlag neu erstellen lassen.': 'The second note no longer exists. Please let it create a new proposal.',
   'Das Handbuch ist in dieser Installation nicht vorhanden.': 'The manual is not available in this installation.',

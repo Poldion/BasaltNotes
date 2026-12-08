@@ -67,4 +67,39 @@ describe('Kalender', () => {
     expect((await req('GET', `${N}/calendar?from=2026-13-01`)).status).toBe(400)
     expect((await req('GET', `${N}/calendar?from=2026-01-01&to=2027-12-31`)).status).toBe(400)
   })
+
+  it('exportiert einen Termin und einen Zeitraum als .ics', async () => {
+    const list = await cal(`${N}/calendar?from=2026-11-01&to=2026-11-30`)
+    // Termin mit eigenem Text; Vorlagen-Überschriften ohne Inhalt fallen aus der Beschreibung
+    const leer = list.items.find((i: any) => i.title === 'Urlaub').note_id
+    const leerIcs = (await ctx.app.inject({ method: 'GET', url: `${N}/calendar/export/${leer}`, headers: ctx.auth })).body
+    expect(leerIcs).not.toContain('DESCRIPTION')
+    const zahnarzt = (await req('POST', `${N}/notes`, { type: 'event', title: 'Zahnarzt', frontmatter: { start: '2026-11-03T09:30:00+01:00', end: '2026-11-03T10:15:00+01:00', location: 'Praxis Dr. Weiß' }, body: '# Zahnarzt\n\nBitte [[Versicherungskarte|Karte]] mitbringen.\n\n## Leer\n\n## Notizen\n\n**Wichtig:** nüchtern kommen.\n' })).json.id
+    const one = await ctx.app.inject({ method: 'GET', url: `${N}/calendar/export/${zahnarzt}`, headers: ctx.auth })
+    expect(one.statusCode).toBe(200)
+    expect(one.headers['content-type']).toContain('text/calendar')
+    expect(String(one.headers['content-disposition'])).toContain('Zahnarzt.ics')
+    expect(one.body).toContain('BEGIN:VCALENDAR')
+    expect(one.body).toContain('SUMMARY:Zahnarzt')
+    expect(one.body).toContain('LOCATION:Praxis Dr. Weiß')
+    // Lange Zeilen sind nach RFC 5545 umbrochen (CRLF + Leerzeichen)
+    expect(one.body.replace(/\r\n /g, '')).toMatch(/DESCRIPTION:Bitte Karte mitbringen\.\\n\\nNotizen\\n\\nWichtig: nüchtern kommen\./)
+    // Zeitraum: Serien bleiben eine Serie, Aufgaben fehlen, D&D-Sessions sind dabei
+    const all = await ctx.app.inject({ method: 'GET', url: `/api/v1/calendar/export?from=2026-11-01&to=2026-11-30`, headers: ctx.auth })
+    const body = all.body
+    expect((body.match(/BEGIN:VEVENT/g) ?? []).length).toBe((body.match(/END:VEVENT/g) ?? []).length)
+    expect(body.match(/SUMMARY:Sport/g)).toHaveLength(1)
+    expect(body.match(/SUMMARY:Zahnarzt/g)).toHaveLength(2)
+    expect(body).toContain('RRULE:FREQ=WEEKLY')
+    expect(body).toContain('SUMMARY:Urlaub')
+    expect(body).toContain('SUMMARY:Session 4')
+    expect(body).not.toContain('Steuer')
+    // Nur ein Notizbuch
+    const one2 = await ctx.app.inject({ method: 'GET', url: `/api/v1/calendar/export?from=2026-11-01&to=2026-11-30&vaults=leben`, headers: ctx.auth })
+    expect(one2.body).not.toContain('Session 4')
+    // Keine Termin-Notiz
+    const task = list.items.find((i: any) => i.title === 'Steuer').note_id
+    expect((await req('GET', `${N}/calendar/export/${task}`)).status).toBe(400)
+  })
 })
+

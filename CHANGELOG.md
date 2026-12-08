@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.0] – 2026-12-09
+
+### Added
+
+- Export events as a calendar file (.ics) to import them into any calendar app: a single event from the note menu
+  (“Download as calendar file (.ics)”) or many from the calendar page (“Export (.ics)”: shown period or all upcoming
+  events). Recurring events stay a series and the note text becomes the description.
+- Plugin SDK: `registerNoteAction` adds entries to the note menu.
+- Rearrange a note with AI (note menu “Rearrange with AI …” or chat → Edit → “Rearrange”): the AI only proposes an
+  outline, the note is put together from the original text blocks – including the items in curator sections –, so
+  nothing is reworded or lost. DM-only content stays in DM sections. Empty properties are filled from the text, e.g.
+  race and class of a character.
+
+### Fixed
+
+- The curator now knows which properties each type has (e.g. player, class and race of a character) and fills them in
+  when the text says so; before, they stayed empty.
+
 ## [0.31.0] – 2026-12-06
 
 ### Added

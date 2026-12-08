@@ -89,7 +89,8 @@ Eigene Typen mit Feldern, Ordner und Vorlage legt man unter Vault-Einstellungen 
 
 Oben rechts in der Notiz: **Erwähnungen verknüpfen …**, **Durch Kurator laufen lassen …** (mit KI-Kurator),
 **Fragen zu dieser Notiz …** und **Mit KI verbessern …** (mit KI-Chat), **Wiki-Link kopieren**, **Einbett-Link kopieren**,
-**Als Markdown herunterladen**, **Neu laden** und **In den Papierkorb**.
+**Als Markdown herunterladen**, **Neu laden** und **In den Papierkorb**. Mit KI-Chat außerdem **Mit KI neu ordnen …**,
+mit dem Kalender-Plugin bei Terminen **Als Kalenderdatei (.ics) herunterladen**.
 
 ### Dateien und Ordner
 
@@ -142,6 +143,12 @@ API (`POST /vaults/{vault}/query`).
   öffnet. Die Anordnung wird beim ersten Öffnen einmal berechnet und dann im Browser gemerkt.
 - **Kalender** (Plugin): Monats- und Listenansicht, **+ Termin** oder Doppelklick auf einen Tag; Anbindung an
   Kalender-Apps und Home Assistant per CalDAV unter Einstellungen.
+- **Termine in den eigenen Kalender übernehmen:** In einer Termin-Notiz **⋯ → Als Kalenderdatei (.ics) herunterladen**;
+  auf der Kalender-Seite **Exportieren (.ics)** für den angezeigten Zeitraum oder alle kommenden Termine (12 Monate,
+  aus dem Notizbuch bzw. mit „alle Notizbücher“ aus allen). Die Datei lässt sich in jede Kalender-App importieren (am
+  Handy z. B. Samsung-Kalender, am Rechner Google Kalender über *Einstellungen → Importieren*, Outlook, Apple Kalender,
+  Thunderbird). Wiederkehrende Termine bleiben eine Serie, der Notiztext wird zur Beschreibung; Aufgaben sind nicht
+  enthalten. Es ist eine Kopie – spätere Änderungen gleicht nur CalDAV ab.
 - **Eingang** und **Vorschläge** (mit KI-Kurator): Texte und Dokumente einliefern, der Kurator sortiert sie ein;
   Vorschläge annehmen, bearbeiten oder ablehnen. Siehe [KI-Kurator](#ki-kurator).
 
@@ -390,6 +397,15 @@ werden soll – z. B. „Korrigiere Rechtschreibung und Grammatik“, „Glieder
 3. Statt zu übernehmen kann man einfach weiterschreiben („kürzer“, „den zweiten Absatz nicht ändern“) – dann kommt ein
    nachgebesserter Vorschlag, der den vorigen ersetzt.
 
+**Neu ordnen:** Im Notizmenü **⋯ → Mit KI neu ordnen …** oder unter **Bearbeiten** mit dem Knopf **Neu ordnen** (optional
+mit einem Kriterium im Eingabefeld, z. B. „chronologisch“ oder „Wichtigstes zuerst“). BasaltNotes zerlegt die Notiz in
+Bausteine – Absätze, Listenpunkte, Tabellen, auch die Punkte in Kurator-Bereichen –, das Modell liefert nur eine neue
+Gliederung mit Überschriften, zusammengesetzt wird aus den Original-Bausteinen: Der Wortlaut bleibt erhalten,
+Vergessenes landet unter „Weiteres“. Doppelte Angaben fallen nur weg, wenn ihr Inhalt wirklich schon an anderer
+Stelle steht. Was nur für die Spielleitung war, kommt in DM-Bereiche und bleibt für Spieler unsichtbar; die
+Herkunftsangaben der Kurator-Bereiche („aus Session 1“) entfallen dabei. Zusätzlich füllt das Neuordnen leere
+Eigenschaften des Typs aus dem Text (z. B. Volk und Klasse eines Charakters) – nur, was dort tatsächlich steht.
+
 **Zwei Notizen zusammenführen:** Gibt es dieselbe Sache doppelt (z. B. „Josh“ und „Yoshi“), wählt man unter
 **Bearbeiten** die Notiz, die bleiben soll, dann **+ Zusammenführen mit …** und die zweite (⇄ tauscht, welche bleibt).
 Der Vorschlag zeigt den zusammengeführten Text und listet, was sonst passiert: Titel und Aliasse der zweiten Notiz
@@ -461,8 +477,9 @@ Programm. Ein eigenes Plugin kann ein mitgeliefertes nicht ersetzen (gleiche `id
 
 **Oberfläche** (`web`, ESM im Browser): exportiert `default function activate(ctx)` mit
 `ctx.registerPage({ path, scope: 'vault'|'global', component })` (Seite unter `/<vault>/<path>` bzw. `/p/<path>`),
-`ctx.registerNav({ id, label, icon, path, order })` (Seitenleiste) und `ctx.registerSettings({ id, component })`
-(Karte unter Einstellungen). React, `react-router-dom` und `@basaltnotes/plugin-sdk/web` (`api`, `useApp`,
+`ctx.registerNav({ id, label, icon, path, order })` (Seitenleiste), `ctx.registerSettings({ id, component })`
+(Karte unter Einstellungen) und `ctx.registerNoteAction({ id, label, icon?, order?, visible?(note), run(note) })`
+(Eintrag im Notizmenü ⋯; `note` = `{vault, id, title, type, path, frontmatter}`). React, `react-router-dom` und `@basaltnotes/plugin-sdk/web` (`api`, `useApp`,
 `useTypes`, `useVaultEvents`, `Modal`, `Spinner`, `TypeDot` …) stellt die App bereit – nicht mitbündeln.
 
 **Bauen:** Typen und Build-Hilfe liegen in [`packages/plugin-sdk`](../packages/plugin-sdk):
@@ -836,6 +853,8 @@ Live-Ereignisse), sind für solche Zugänge gesperrt. Kurator- und Verwaltungsre
 |---|---|---|---|
 | GET | `/vaults/{vault}/calendar` | read | Kalender (Plugin „Kalender & CalDAV“) `?from=JJJJ-MM-TT&to=JJJJ-MM-TT` (Standard: −7 bis +42 Tage, höchstens 400 Tage) → `{items: [{id, note_id, vault, title, type, start, end, all_day, location, done, status, recurrence, field}]}`. Quelle ist das erste Datumsfeld eines Typs: `start` (+`end`, `all_day`, `recurrence`: täglich/wöchentlich/monatlich/jährlich, `until`), `date`, `due` (Aufgaben, `done` aus `status`), `planned_for`. Zeiten sind Ortszeit (`YYYY-MM-DDTHH:mm`), Wiederholungen sind aufgelöst |
 | GET | `/calendar` | angemeldet | Dasselbe über alle zugänglichen Notizbücher (`?vaults=a,b` zum Eingrenzen) |
+| GET | `/vaults/{vault}/calendar/export/{id}` | read | Ein Termin als Kalenderdatei (`text/calendar`, Download) |
+| GET | `/calendar/export` | angemeldet | Termine eines Zeitraums als eine Kalenderdatei `?from&to` (Standard: ab heute ein Jahr), `?vaults=a,b`; Serien als RRULE, ohne Aufgaben |
 | POST | `/vaults/{vault}/capture` | write | Text schnell ablegen `{text, to?: "journal"\|"list"\|"note", list?, title?, heading?}` – Standard: Zeile mit Uhrzeit im heutigen Tagebuch; mit `list` als Punkt auf der Liste mit diesem Titel |
 | POST | `/vaults/{vault}/journal/today` | write | Tagebuch-Eintrag für heute (oder `{date: "YYYY-MM-DD"}`) – wird angelegt, falls nötig → Notiz + `created` |
 | GET | `/vaults/{vault}/notes/{id}/tasks` | read | Aufgaben der Notiz (`- [ ] …`) → `{items: [{index, checked, text}], version}` |
@@ -957,7 +976,7 @@ Zusätzlich `q` für Volltext.
 | POST | `/vaults/{vault}/chat` | read | Frage beantworten → `{answer, llm, sources, focus, chars, budget}` |
 | POST | `/vaults/{vault}/chat/context` | read | Nur die Vorauswahl ohne LLM → `{focus, sources, text, chars, budget, list_types}` |
 | POST | `/help/chat` | angemeldet | Frage zur Bedienung, beantwortet aus dem Handbuch `{question, history?, stream?}` → `{answer, sources: [{title, path, anchor, url}], llm}`; als Stream: `sources`, `start`, `thinking`, `token`, `done`, `error` |
-| POST | `/vaults/{vault}/chat/edit` | write | Verbesserung vorschlagen `{note_id, instruction, merge_id?, replaces?, stream?}` (`merge_id`: zweite Notiz, die in `note_id` aufgeht; die Antwort enthält dann `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; ohne `"stream": false` als Server-Sent Events (`start`, `done`, `error`). `replaces`: voriger Vorschlag, der nachgebessert wird |
+| POST | `/vaults/{vault}/chat/edit` | write | Verbesserung vorschlagen `{note_id, instruction, merge_id?, action?: "reorder", replaces?, stream?}` (`action: "reorder"`: neu ordnen, `instruction` dann optionales Kriterium; die Antwort enthält ggf. `proposal.fields`) (`merge_id`: zweite Notiz, die in `note_id` aufgeht; die Antwort enthält dann `proposal.merge {other_title, aliases, links, properties, mode}`) → `{summary, proposal: {id, title, note_id, note_title, diff} \| null}`; ohne `"stream": false` als Server-Sent Events (`start`, `done`, `error`). `replaces`: voriger Vorschlag, der nachgebessert wird |
 | POST | `/vaults/{vault}/chat/edit/{id}/accept` · `/reject` | write | Vorschlag aus dem Chat übernehmen (speichert, 409 wenn die Notiz inzwischen geändert wurde) bzw. verwerfen |
 
 Body: `{"question": "Wer ist Kefir?", "history": [{role, content}], "previous": ["<focus der letzten Antwort>"], "focus": ["<Notiz-ID>"], "campaign": "Regarion", "stream": false, "include_context": false}`.

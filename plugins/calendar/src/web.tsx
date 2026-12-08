@@ -1,7 +1,8 @@
 import type { WebPluginContext } from '@basaltnotes/plugin-sdk/web'
 import { useApp } from '@basaltnotes/plugin-sdk/web'
 import { CalendarPage } from './CalendarPage.js'
-import { tr } from '@basaltnotes/plugin-sdk/web'
+import { enc, tr } from '@basaltnotes/plugin-sdk/web'
+import { downloadIcs } from './ics.js'
 
 /** Kalender-Apps und Home Assistant (CalDAV) – Karte unter Einstellungen */
 function CalDavCard() {
@@ -43,4 +44,12 @@ export default function activate(ctx: WebPluginContext) {
   ctx.registerPage({ path: 'calendar', component: CalendarPage })
   ctx.registerNav({ id: 'calendar', label: tr('Kalender'), icon: 'calendar', path: 'calendar', order: 10 })
   ctx.registerSettings({ id: 'caldav', component: CalDavCard })
+  // Termin in die eigene Kalender-App übernehmen
+  ctx.registerNoteAction({
+    id: 'ics',
+    label: tr('Als Kalenderdatei (.ics) herunterladen'),
+    icon: 'calendar',
+    visible: (n) => n.type !== 'task' && n.type !== 'journal' && ['start', 'date', 'planned_for'].some((f) => n.frontmatter[f]),
+    run: (n) => downloadIcs(`/vaults/${enc(n.vault)}/calendar/export/${enc(n.id)}`, n.title),
+  })
 }

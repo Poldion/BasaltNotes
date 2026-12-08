@@ -9,6 +9,7 @@ import { RenderedHtml } from '../components/RenderedHtml'
 import { postToParent } from '../lib/embed'
 import { tr } from '../lib/i18n'
 import { Icon } from '../components/Icon'
+import { registry } from '../lib/plugins'
 
 type Mode = 'edit' | 'split' | 'read'
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict'
@@ -434,6 +435,11 @@ function NoteMenu({ vault, note, onReload }: { vault: string; note: Note; onRelo
                 <Icon name="edit" /> {tr('Mit KI verbessern …')}
               </button>
             )}
+            {features.chat && canWrite && (
+              <button role="menuitem" onClick={() => (setOpen(false), navigate(`/${vault}/chat?mode=edit&focus=${enc(note.id)}&action=reorder`))}>
+                <Icon name="sparkle" /> {tr('Mit KI neu ordnen …')}
+              </button>
+            )}
             <button role="menuitem" onClick={() => act(async () => {
               await navigator.clipboard.writeText(`[[${note.title}]]`)
               toast(tr('Link kopiert'))
@@ -455,6 +461,19 @@ function NoteMenu({ vault, note, onReload }: { vault: string; note: Note; onRelo
             })}>
               {tr('Als Markdown herunterladen')}
             </button>
+            {registry.noteActions
+              .filter((x) => {
+                try {
+                  return !x.visible || x.visible({ vault, id: note.id, title: note.title, type: note.type, path: note.path, frontmatter: note.frontmatter ?? {} })
+                } catch {
+                  return false
+                }
+              })
+              .map((x) => (
+                <button key={`${x.plugin}:${x.id}`} role="menuitem" onClick={() => act(async () => x.run({ vault, id: note.id, title: note.title, type: note.type, path: note.path, frontmatter: note.frontmatter ?? {} }))}>
+                  {x.icon && <Icon name={x.icon as any} />} {x.label}
+                </button>
+              ))}
             <button role="menuitem" onClick={() => act(async () => onReload())}>
               {tr('Neu laden')}
             </button>

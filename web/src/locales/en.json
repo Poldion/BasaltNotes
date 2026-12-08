@@ -935,5 +935,17 @@
   "Übernommene Eigenschaften: {list}": "Properties taken over: {list}",
   "Ohne KI: Der Text wird als eigener Abschnitt angehängt.": "Without AI: the text is added as a section of its own.",
   "Wie sollen „{title}“ und „{other}“ zusammengeführt werden?": "How should “{title}” and “{other}” be merged?",
-  "Führe die beiden zusammen, es ist dieselbe Person": "Merge the two, it is the same person"
+  "Führe die beiden zusammen, es ist dieselbe Person": "Merge the two, it is the same person",
+  "Als Kalenderdatei (.ics) herunterladen": "Download as calendar file (.ics)",
+  "Termine": "Events",
+  "Termine als Kalenderdatei für andere Kalender-Apps": "Events as a calendar file for other calendar apps",
+  "Exportieren (.ics)": "Export (.ics)",
+  "Termine exportieren": "Export events",
+  "Erzeugt eine Kalenderdatei (.ics) mit den Terminen aus {scope}. Die Datei lässt sich in jede Kalender-App importieren (Google Kalender am Rechner: Einstellungen → Importieren). Wiederkehrende Termine bleiben eine Serie; Aufgaben sind nicht enthalten.": "Creates a calendar file (.ics) with the events from {scope}. It can be imported into any calendar app (Google Calendar on a computer: Settings → Import). Recurring events stay a series; tasks are not included.",
+  "Angezeigter Zeitraum ({from} – {to})": "Shown period ({from} – {to})",
+  "Alle kommenden Termine (12 Monate)": "All upcoming events (12 months)",
+  "Neu ordnen": "Rearrange",
+  "Eigenschaften ergänzt: {list}": "Properties filled in: {list}",
+  "Ordnet die Notiz neu, ohne den Text zu ändern. Optional oben ein Kriterium eingeben, z. B. „chronologisch“.": "Rearranges the note without changing its text. Optionally type a criterion above, e.g. “chronological”.",
+  "Mit KI neu ordnen …": "Rearrange with AI …"
 }

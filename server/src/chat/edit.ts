@@ -17,6 +17,7 @@ import type { EventBus } from '../events.js'
 import { ApiError, invalid, notFound } from '../lib/errors.js'
 import { listBlocks, parseNote } from '../notes/markdown.js'
 import type { Note } from '../notes/vault.js'
+import { assemble, presentUnits, splitUnits, type Outline } from './reorder.js'
 import type { VaultManager } from '../notes/vaults.js'
 
 export interface BodySection {
@@ -55,8 +56,21 @@ export interface MergeInfo {
 
 export interface EditResult {
   summary: string
-  proposal: { id: string; title: string; note_id: string; note_title: string; diff: string; reason: string; merge?: MergeInfo } | null
+  proposal: {
+    id: string
+    title: string
+    note_id: string
+    note_title: string
+    diff: string
+    reason: string
+    merge?: MergeInfo
+    /** Neu ordnen: aus dem Text ergänzte Eigenschaften */
+    fields?: { name: string; label: string; value: string }[]
+  } | null
 }
+
+/** Eigenschaften, die das Neuordnen aus dem Text füllen darf: leer und schlichter Wert (kein Link, Datum …) */
+const FILLABLE = new Set(['text', 'select', 'number'])
 
 /** Text ohne die von BasaltNotes verwalteten Bereiche (die übernimmt das Zusammenführen unverändert) */
 function withoutBlocks(body: string): string {
@@ -202,14 +216,15 @@ export class EditService {
 
   async propose(
     vaultId: string,
-    input: { noteId: string; instruction: string; replaces?: string | null; mergeId?: string | null; lang: 'de' | 'en' },
+    input: { noteId: string; instruction: string; replaces?: string | null; mergeId?: string | null; action?: 'reorder' | null; lang: 'de' | 'en' },
     signal?: AbortSignal,
   ): Promise<EditResult> {
     const v = this.vaults.get(vaultId)
     const note = v.readNote(input.noteId)
     if (!note) throw notFound('Notiz')
     const instruction = input.instruction.trim()
-    if (!instruction) throw invalid('Auftrag fehlt.')
+    let action = input.action ?? null
+    if (!instruction && action !== 'reorder') throw invalid('Auftrag fehlt.')
     const parsed = parseNote(note.raw)
     let other: Note | null = null
     if (input.mergeId) {
@@ -221,15 +236,23 @@ export class EditService {
     // Nachbessern: auf dem vorigen Vorschlag weiterarbeiten, solange die Notiz unverändert ist
     let base = parsed.body
     let earlier: string | null = null
+    let earlierFields: Record<string, any> | null = null
     if (input.replaces) {
       const row = this.db.get<any>("SELECT * FROM proposals WHERE vault = ? AND id = ? AND kind = 'edit_note'", v.id, input.replaces)
       const op = row ? json<Operation>(row.op, {} as Operation) : null
       if (row?.status === 'open' && op?.note_id === note.id && (op.other_id ?? null) === (other?.id ?? null)) {
-        if (op.base_version === note.version && typeof op.body === 'string') base = op.body
+        if (op.base_version === note.version && typeof op.body === 'string') {
+          base = op.body
+          earlierFields = op.frontmatter ?? null
+        }
         earlier = op.instruction ?? null
+        // Nachbessern eines Neuordnens bleibt ein Neuordnen
+        if (op.action === 'reorder' && !action) action = 'reorder'
         this.db.run("UPDATE proposals SET status = 'superseded', resolved = ? WHERE id = ?", nowIso(), row.id)
       }
     }
+
+    if (action === 'reorder' && !other) return this.reorder(v, note, base, instruction, earlier, earlierFields, input.lang, signal)
 
     const sections = splitBody(base)
     const system = other ? this.mergePrompt(input.lang) : this.systemPrompt(input.lang)
@@ -271,8 +294,104 @@ export class EditService {
     return this.store(v, note, other, body, summary, task, 'ai')
   }
 
+  /**
+   * Neu ordnen: Bausteine → Gliederung vom LLM → Zusammensetzen ohne LLM. Dazu leere Eigenschaften des Typs aus dem
+   * Text ergänzen (z. B. Volk und Klasse eines Charakters).
+   */
+  private async reorder(
+    v: ReturnType<VaultManager['get']>,
+    note: Note,
+    base: string,
+    instruction: string,
+    earlier: string | null,
+    earlierFields: Record<string, any> | null,
+    lang: 'de' | 'en',
+    signal?: AbortSignal,
+  ): Promise<EditResult> {
+    const { titleLine, units } = splitUnits(base, note.title)
+    if (units.length < 2 && !Object.keys(earlierFields ?? {}).length) {
+      return { summary: lang === 'de' ? 'Die Notiz hat zu wenig Inhalt zum Ordnen.' : 'The note has too little content to arrange.', proposal: null }
+    }
+    const defs = (v.typeDef(note.type).properties ?? []).filter(
+      (p) => FILLABLE.has(p.type) && p.name !== 'campaign' && p.name !== 'visibility' && (note.frontmatter[p.name] === undefined || note.frontmatter[p.name] === null || note.frontmatter[p.name] === '') && !(earlierFields && p.name in earlierFields),
+    )
+    const criterion = instruction || (lang === 'de' ? 'Nach Themen gliedern, mit kurzen, treffenden Überschriften.' : 'Group by topic, with short, fitting headings.')
+    const task = earlier ? `${earlier || criterion}
+RÜCKMELDUNG ZUM ENTWURF: ${instruction}` : criterion
+    const system = [
+      'Du ordnest eine Notiz neu. Du bekommst ihre BAUSTEINE mit Nummern und gibst NUR eine neue Gliederung zurück – den Text der Bausteine änderst du nicht.',
+      'Fasse zusammengehörige Bausteine unter treffenden Überschriften zusammen (z. B. bei Figuren: Überblick, Hintergrund, Werte, Fähigkeiten, Ausrüstung, Beziehungen). Ordne innerhalb der Abschnitte sinnvoll.',
+      'Jeder Baustein kommt genau einmal vor. Bausteine, die nur wiederholen, was ein anderer schon vollständig sagt, kommen in "duplicates". Im Zweifel behalten.',
+      'Bausteine mit „(nur DM)“ dürfen in jeden Abschnitt; sie bleiben automatisch nur für die Spielleitung sichtbar.',
+      'Beachte den AUFTRAG.',
+      ...(defs.length
+        ? ['Fülle in "properties" die genannten LEEREN EIGENSCHAFTEN aus, aber nur, wenn ein Baustein es ausdrücklich sagt (z. B. Volk und Klasse aus „Paladin (Mensch)“); nichts erschließen oder raten, sonst weglassen. Bei Auswahlfeldern nur einen der genannten Werte.']
+        : []),
+      'In "summary" beschreibst du in 1–2 Sätzen für Menschen, wie du gliederst – ohne Baustein-Nummern und ohne Fachbegriffe wie "duplicates".',
+      'Antworte nur mit JSON: {"summary": "1–2 Sätze, wie du ordnest", "sections": [{"heading": "Überschrift", "items": [Nummern]}], "duplicates": [Nummern], "properties": {"feld": "Wert"}}',
+      lang === 'de' ? 'Schreibe summary und Überschriften auf Deutsch, wenn die Notiz deutsch ist.' : 'Write summary in English; headings in the language of the note.',
+    ].join('\n')
+    const cap = Math.max(this.config.llm.chat_context_chars ?? 6000, 6000)
+    const budget = Math.max(1500, Math.min(cap, await this.llm.inputBudget(system.length + task.length + 400, 1200, 'chat')))
+    const propLine = defs.length
+      ? `\n\nLEERE EIGENSCHAFTEN: ${defs.map((p) => `${p.name} (${p.label}${p.options?.length ? `: ${p.options.join('/')}` : ''})`).join(', ')}`
+      : ''
+    const user = `NOTIZ „${note.title}“ (Typ: ${v.typeDef(note.type).label ?? note.type})\nBAUSTEINE:\n${presentUnits(units, budget)}${propLine}\n\nAUFTRAG: ${task}`
+    const schema = {
+      type: 'object',
+      properties: {
+        summary: { type: 'string' },
+        sections: { type: 'array', items: { type: 'object', properties: { heading: { type: 'string' }, items: { type: 'array', items: { type: 'integer' } } }, required: ['heading', 'items'] } },
+        duplicates: { type: 'array', items: { type: 'integer' } },
+        properties: { type: 'object', properties: Object.fromEntries(defs.map((p) => [p.name, { type: 'string' }])) },
+      },
+      required: ['summary', 'sections'],
+    }
+    const out = await this.llm.chatJson<Outline & { summary: string; properties?: Record<string, unknown> }>({ system, user, schema, temperature: 0.1, reserveTokens: 1200, signal })
+    const done = assemble(titleLine, units, { sections: Array.isArray(out?.sections) ? out.sections : [], duplicates: Array.isArray(out?.duplicates) ? out.duplicates : [] }, lang === 'de' ? 'Weiteres' : 'More')
+
+    // Eigenschaften: nur leere, nur schlichte Werte, Auswahl nur aus den Optionen
+    const fields: Record<string, any> = { ...(earlierFields ?? {}) }
+    for (const p of defs) {
+      const raw = out?.properties?.[p.name]
+      const val = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : ''
+      if (!val || val.length > 80) continue
+      // Nur übernehmen, was im Text steht (Wortanfang genügt: „Mensch“ in „menschlicher“) – sonst hat das Modell geraten
+      const stem = val.toLowerCase().slice(0, Math.min(5, val.length))
+      if (!units.some((u) => u.text.toLowerCase().includes(stem))) continue
+      if (p.type === 'select') {
+        const hit = (p.options ?? []).find((o) => o.toLowerCase() === val.toLowerCase())
+        if (hit) fields[p.name] = hit
+      } else if (p.type === 'number') {
+        const num = Number(val.replace(',', '.'))
+        if (Number.isFinite(num)) fields[p.name] = num
+      } else fields[p.name] = val
+    }
+
+    let summary = String(out?.summary ?? '').trim() || (lang === 'de' ? 'Ich habe die Notiz nach Themen geordnet.' : 'I arranged the note by topic.')
+    if (done.dropped) summary += lang === 'de' ? ` ${done.dropped} doppelte Angabe(n) fallen weg.` : ` ${done.dropped} duplicate item(s) are removed.`
+    if (/<!--\s*basalt:block/.test(base))
+      summary += lang === 'de' ? ' Die Herkunftsangaben der Kurator-Bereiche entfallen; was nur für die Spielleitung war, bleibt es.' : ' The source labels of curator sections are dropped; what was for the game master only stays that way.'
+    if (done.body.trim() === parseNote(note.raw).body.trim() && !Object.keys(fields).length) return { summary, proposal: null }
+    const labels = new Map((v.typeDef(note.type).properties ?? []).map((p) => [p.name, p.label]))
+    return this.store(v, note, null, done.body, summary, instruction || criterion, 'ai', {
+      action: 'reorder',
+      frontmatter: Object.keys(fields).length ? fields : undefined,
+      fields: Object.entries(fields).map(([name, value]) => ({ name, label: labels.get(name) ?? name, value: String(value) })),
+    })
+  }
+
   /** Vorschlag ablegen und mit Vorher/Nachher zurückgeben */
-  private store(v: ReturnType<VaultManager['get']>, note: Note, other: Note | null, body: string, summary: string, task: string, mode: 'ai' | 'plain'): EditResult {
+  private store(
+    v: ReturnType<VaultManager['get']>,
+    note: Note,
+    other: Note | null,
+    body: string,
+    summary: string,
+    task: string,
+    mode: 'ai' | 'plain',
+    extra: { action?: 'reorder'; frontmatter?: Record<string, any>; fields?: { name: string; label: string; value: string }[] } = {},
+  ): EditResult {
     const op: Operation = {
       op: 'edit_note',
       confidence: 1,
@@ -283,6 +402,8 @@ export class EditService {
       base_version: note.version,
       instruction: task,
       ...(other ? { other_id: other.id, other_title: other.title, other_version: other.version, merge_mode: mode } : {}),
+      ...(extra.action ? { action: extra.action } : {}),
+      ...(extra.frontmatter ? { frontmatter: extra.frontmatter } : {}),
     }
     const id = ulid()
     this.db.run(
@@ -303,7 +424,16 @@ export class EditService {
     this.events.emit('proposal.created', v.id, { proposal_id: id, kind: 'edit_note', title: proposalTitle(op), note_id: note.id })
     return {
       summary,
-      proposal: { id, title: proposalTitle(op), note_id: note.id, note_title: note.title, reason: summary, diff: this.curator.diff(v, op), ...(other ? { merge: this.mergeInfo(v, note, other, mode) } : {}) },
+      proposal: {
+        id,
+        title: proposalTitle(op),
+        note_id: note.id,
+        note_title: note.title,
+        reason: summary,
+        diff: this.curator.diff(v, op),
+        ...(other ? { merge: this.mergeInfo(v, note, other, mode) } : {}),
+        ...(extra.fields?.length ? { fields: extra.fields } : {}),
+      },
     }
   }
 
