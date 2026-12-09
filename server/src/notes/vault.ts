@@ -169,6 +169,17 @@ export class Vault {
           }
         }
       }
+      // Geänderte Standardvorlagen übernehmen – nur, wo die Vorlage nie angepasst wurde
+      const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+      for (let rev = (raw.preset_revision ?? 1) + 1; rev <= PRESET_REVISION; rev++) {
+        for (const [name, olds] of Object.entries(def?.updated_templates?.[rev] ?? {})) {
+          const tf = path.join(this.dir, '.basalt', 'templates', `${name}.md`)
+          const now = templateFor(name)
+          if (!now || !fs.existsSync(tf)) continue
+          const cur = fs.readFileSync(tf, 'utf8')
+          if (olds.some((o) => same(o, cur))) writeFileAtomic(tf, now)
+        }
+      }
       // Ohne geladene Vorlage die Revision nicht hochzählen, sonst fehlen die Typen später
       if (def) doc.set('preset_revision', PRESET_REVISION)
       writeFileAtomic(this.configFile, doc.toString({ lineWidth: 0 }))

@@ -14,6 +14,7 @@ import { eventsFromText, normalizeDateValue, parseDate } from './dates.js'
 import { findDuplicates } from './duplicates.js'
 import { profileOf } from '../notes/profiles.js'
 import { linkNoteBody } from './linker.js'
+import { alreadyStated } from '../chat/reorder.js'
 import { RELATION_KINDS, type BlockSpec, type ExEntity, type ExRelation, type Extraction, type Operation, type Resolution } from './types.js'
 
 /** Typen, die keine „Dinge der Welt“ sind und nicht extrahiert werden. */
@@ -36,6 +37,8 @@ export interface CurateInput {
   mode: 'auto' | 'review'
   /** Alles Erkannte als DM-Wissen behandeln (z. B. hochgeladene Abenteuer-Skripte) */
   forceDm?: boolean
+  /** Als Steckbrief einlesen: Das Dokument beschreibt eine Sache, daraus wird ihre Notiz vollständig aufgebaut */
+  sheet?: boolean
   dryRun?: boolean
   inboxId?: string | null
 }
@@ -48,7 +51,9 @@ export interface RunProgress {
   source_key: string
   title: string
   dry_run: boolean
-  phase: 'Erkennen' | 'Abgleichen' | 'Anwenden'
+  phase: 'Erkennen' | 'Steckbrief' | 'Abgleichen' | 'Anwenden'
+  /** Der Lauf baut einen Steckbrief (zusätzliche Phase) */
+  sheet?: boolean
   step: number
   steps: number
   /** Vom LLM im aktuellen Abschnitt erzeugte Tokens */
@@ -64,6 +69,16 @@ export interface RunResult {
   proposals: number
   operations: Operation[]
   commit: string | null
+}
+
+/** Leere Listen-Platzhalter aus Vorlagen entfernen */
+export function withoutPlaceholders(body: string): string {
+  return body.replace(/^[ \t]*([-*+]|\d+[.)])[ \t]*$\n?/gm, '').replace(/\n{3,}/g, '\n\n')
+}
+
+/** Gehört der Bereich dieser Quelle? (auch die Abschnitts-Bereiche „quelle@abschnitt“ und „quelle:dm@abschnitt“) */
+export function isCuratorKey(sourceKey: string, key: string): boolean {
+  return curatorKeys(sourceKey).includes(key) || key.startsWith(`${sourceKey}@`) || key.startsWith(`${sourceKey}:dm@`)
 }
 
 export function curatorKeys(sourceKey: string): string[] {
@@ -226,8 +241,13 @@ export function dropEmptyHeadings(text: string): string {
 }
 
 /** Eigenschaften vom Typ „Link“ als Wiki-Link speichern ("Koboldbau" → "[[Koboldbau]]") */
-function asLinkProp(v: Vault, type: string, field: string, value: string): string {
+function asLinkProp(v: Vault, type: string, field: string, value: string): any {
   const def = (v.typeDef(type).properties ?? []).find((p) => p.name === field)
+  // Zahlenfelder als Zahl („Stufe 3“ → 3)
+  if (def?.type === 'number') {
+    const m = /-?\d+(?:[.,]\d+)?/.exec(String(value))
+    return m ? Number(m[0].replace(',', '.')) : value
+  }
   if (def?.type !== 'link' || !value || /^\[\[.*\]\]$/.test(value.trim())) return value
   return `[[${value.trim()}]]`
 }
@@ -288,7 +308,8 @@ export class Curator {
               type: { type: 'string', enum: types.length ? types : ['person'] },
               mentioned_as: { type: 'array', items: { type: 'string' } },
               summary: { type: 'string' },
-              facts: { type: 'array', items: { type: 'string' } },
+              // Jeder Fakt mit dem Abschnitt der Notiz, in den er gehört (Überschrift aus der Vorlage des Typs)
+              facts: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, section: { type: 'string' } }, required: ['text'] } },
               properties: { type: 'object', properties: props },
               visibility: { type: 'string', enum: ['dm', 'players'] },
               confidence: { type: 'number' },
@@ -331,6 +352,7 @@ export class Curator {
             required: ['from', 'to', 'kind', 'label', 'inverse'],
           },
         },
+        sheet_of: { type: 'string' },
       },
       required: ['entities', 'events', 'quests', 'facts', 'relations'],
     }
@@ -354,7 +376,13 @@ export class Curator {
       .map((t) => `${t} (${v.typeDef(t).label ?? t})`)
       .join(', ')
     const custom = profileOf(v)?.systemPrompt
-    if (custom) return `${custom({ group: campaign, types, hasType: (t) => !!v.config.types[t], knownNames, hint })}\n${this.propertyHint(v)}`.trim()
+    if (custom) {
+      // Hinweise zu Feldern und Abschnitten vor die (lange) Namensliste, damit das Modell sie nicht übersieht
+      const text = custom({ group: campaign, types, hasType: (t) => !!v.config.types[t], knownNames, hint })
+      const extra = [this.propertyHint(v), this.sectionHint(v)].filter(Boolean).join('\n')
+      const at = text.lastIndexOf('\nBekannte Namen:')
+      return (at >= 0 ? `${text.slice(0, at)}\n${extra}${text.slice(at)}` : `${text}\n${extra}`).trim()
+    }
     return [
       'Du sortierst Notizen und Besprechungsprotokolle in eine persönliche Wissensdatenbank ein. Gib NUR JSON nach dem Schema zurück.',
       `- Erkenne Entitäten der Typen: ${types}.`,
@@ -366,10 +394,156 @@ export class Curator {
         ? [`- Jeder konkrete Termin ist eine eigene Entität vom Typ event mit "properties.start" im Format JJJJ-MM-TT, mit Uhrzeit JJJJ-MM-TTTHH:mm. Heute ist der ${nowIso().slice(0, 10)}. Ohne erkennbares Datum keinen Termin anlegen.`]
         : []),
       this.propertyHint(v),
+      this.sectionHint(v),
+      ...(hint ? [hint] : []),
       `Bekannte Namen: ${knownNames}`,
     ]
       .filter(Boolean)
       .join('\n')
+  }
+
+  /**
+   * Eigenschaften gegen Raten absichern: Zahlenfelder nur mit Zahl, Auswahlfelder nur mit einer der Optionen, den Status
+   * nur, wenn er im Text vorkommt (sonst setzt das Modell z. B. „Status: lebendig“, ohne dass es dasteht).
+   */
+  cleanProperties(v: Vault, e: ExEntity, text: string) {
+    const lower = text.toLowerCase()
+    for (const p of v.typeDef(e.type).properties ?? []) {
+      const val = e.properties[p.name]
+      if (val === undefined) continue
+      if (p.type === 'number') {
+        const m = /-?\d+(?:[.,]\d+)?/.exec(String(val))
+        if (m) e.properties[p.name] = m[0].replace(',', '.')
+        else delete e.properties[p.name]
+      } else if (p.type === 'select') {
+        const hit = (p.options ?? []).find((o) => o.toLowerCase() === String(val).trim().toLowerCase())
+        // Zustände („lebendig“, „erledigt“) müssen dastehen; Einschätzungen wie die Haltung darf das Modell folgern
+        if (!hit || (p.name === 'status' && !lower.includes(hit.toLowerCase().slice(0, Math.min(5, hit.length))))) delete e.properties[p.name]
+        else e.properties[p.name] = hit
+      }
+    }
+  }
+
+  /**
+   * Die Sache, um die es im ganzen Dokument geht – nur, wenn sie das Dokument klar beherrscht (oder der Steckbrief
+   * ausdrücklich gewünscht ist) und ihr Typ eine Vorlage mit Abschnitten hat.
+   */
+  sheetEntity(ex: Extraction, forced: boolean): ExEntity | null {
+    const all = ex.entities
+    if (!all.length) return null
+    const factsOf = (e: ExEntity) => e.facts.length + e.dm_facts.length
+    const named = ex.sheet_of ? all.find((e) => norm(e.name) === norm(ex.sheet_of!) || e.mentioned_as.some((m) => norm(m) === norm(ex.sheet_of!))) : null
+    const candidate = named ?? (forced ? [...all].sort((a, b) => factsOf(b) - factsOf(a))[0] : null)
+    const total = all.reduce((n, e) => n + factsOf(e), 0)
+    if (!candidate) {
+      // Das Modell nennt sheet_of nicht immer. Ein Dokument, das fast nur eine Sache beschreibt und deren Angaben über
+      // viele Abschnitte der Vorlage verteilt, ist trotzdem ein Steckbrief.
+      const top = [...all].sort((a, b) => factsOf(b) - factsOf(a))[0]
+      const spread = new Set(Object.values(top.sections ?? {}).filter(Boolean)).size
+      return factsOf(top) >= 6 && factsOf(top) >= total * 0.7 && spread >= 4 ? top : null
+    }
+    if (forced) return candidate
+    return factsOf(candidate) >= 4 && factsOf(candidate) >= total * 0.4 ? candidate : null
+  }
+
+  /** Steckbrief vom LLM: Eigenschaften und Inhalt je Abschnitt der Vorlage, aus dem ganzen Dokument */
+  async buildSheet(
+    v: Vault,
+    e: ExEntity,
+    text: string,
+    signal?: AbortSignal,
+    onToken?: (n: number) => void,
+  ): Promise<{ properties: Record<string, string>; sections: Record<string, string> }> {
+    const sections = this.typeSections(v, e.type)
+    const rest = 'Weiteres'
+    const props = (v.typeDef(e.type).properties ?? []).filter((p) => !['campaign', 'visibility'].includes(p.name) && !['players', 'link', 'date', 'datetime', 'boolean'].includes(p.type))
+    const system = [
+      `Du erstellst aus einem Dokument den vollständigen Steckbrief von „${e.name}“ (${v.typeDef(e.type).label ?? e.type}) für eine Wissensdatenbank. Gib NUR JSON zurück.`,
+      '- Zuerst "properties": jedes Feld einzeln prüfen und ausfüllen, wenn das Dokument es angibt (z. B. Klasse „Paladin“ und Stufe „1“ aus „Klasse & Stufe: Paladin 1“, Volk „Mensch“ aus „Volk: Mensch“); steht es nicht im Dokument, "" eintragen.',
+      `- "sections": für jede genannte Überschrift den Inhalt aus dem Dokument als Markdown (ohne die Überschrift selbst). Zahlenwerte als Markdown-Tabelle (z. B. Attribute mit Wert und Modifikator), Aufzählbares als Liste, Beschreibungen in kurzen Sätzen.`,
+      '- Vollständig: alle Angaben des Dokuments über diese Sache übernehmen, nichts weglassen, nichts erfinden. Abschnitte ohne Angaben weglassen.',
+      `- Was in keinen Abschnitt passt, kommt unter "${rest}".`,
+      '- Sprache wie im Dokument.',
+      `Felder: ${props.map((p) => `${p.name} = ${p.label}${p.options?.length ? ` (${p.options.join('/')})` : ''}`).join(', ') || '(keine)'}`,
+      `Abschnitte: ${sections.join(', ')}`,
+    ].join('\n')
+    const budget = Math.min(await this.llm.inputBudget(system.length, 3000), 14_000)
+    const doc = text.length > budget ? text.slice(0, budget) : text
+    const schema = {
+      type: 'object',
+      properties: {
+        // Alle Felder Pflicht: So muss das Modell jedes einzeln prüfen, statt Felder zu übergehen ("" = nicht angegeben)
+        properties: { type: 'object', properties: Object.fromEntries(props.map((p) => [p.name, { type: 'string' }])), required: props.map((p) => p.name) },
+        sections: { type: 'object', properties: Object.fromEntries([...sections, rest].map((s) => [s, { type: 'string' }])) },
+      },
+      required: ['properties', 'sections'],
+    }
+    const out = await this.llm.chatJson<{ properties?: Record<string, unknown>; sections?: Record<string, unknown> }>({
+      system,
+      user: `DOKUMENT:\n${doc}`,
+      schema,
+      temperature: 0.1,
+      reserveTokens: 3000,
+      signal,
+      onToken,
+    })
+    // Eigenschaften nur, wenn der Wert im Dokument vorkommt (sonst hat das Modell geraten); Auswahl nur aus den Optionen
+    const lower = text.toLowerCase()
+    const properties: Record<string, string> = {}
+    for (const p of props) {
+      const raw = out?.properties?.[p.name]
+      const val = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : ''
+      if (!val || val.length > 120 || !lower.includes(val.toLowerCase().slice(0, Math.min(5, val.length)))) continue
+      if (p.type === 'select') {
+        const hit = (p.options ?? []).find((o) => o.toLowerCase() === val.toLowerCase())
+        if (hit) properties[p.name] = hit
+      } else properties[p.name] = val
+    }
+    const result: Record<string, string> = {}
+    for (const [h, md] of Object.entries(out?.sections ?? {})) {
+      const content = typeof md === 'string' ? md.replace(/^\s*#{1,6}\s+.*\n?/, '').trim() : ''
+      if (content) result[h === rest ? (v.typeDef(e.type).section ?? v.config.curator.section ?? rest) : h] = content
+    }
+    return { properties, sections: result }
+  }
+
+  /** Überschriften der Vorlage eines Typs – die Abschnitte, in die der Kurator einsortiert (ohne den Sammelabschnitt) */
+  typeSections(v: Vault, type: string): string[] {
+    const def = v.typeDef(type)
+    if (!def.template) return []
+    const body = v.templateBody(def.template, { title: '', date: '', campaign: '', type })
+    const fallback = (def.section ?? v.config.curator.section ?? '').toLowerCase()
+    return uniq(
+      [...body.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1].trim()).filter((h) => h && h.toLowerCase() !== fallback && !/^fortschritt$/i.test(h)),
+      norm,
+    )
+  }
+
+  /** Abschnitt einer Vorlage zu dem, was das Modell geliefert hat („werte“, „Motive“ → „Motive (DM)“) */
+  matchSection(v: Vault, type: string, name: string | null | undefined): string | null {
+    const want = norm(String(name ?? '').replace(/\((dm|sl)\)/gi, ''))
+    if (!want) return null
+    const list = this.typeSections(v, type)
+    const plain = (h: string) => norm(h.replace(/\((dm|sl)\)/gi, ''))
+    return list.find((h) => plain(h) === want) ?? list.find((h) => plain(h).startsWith(want) || want.startsWith(plain(h))) ?? null
+  }
+
+  /** Abschnitte je Typ für den Auftrag an das Modell */
+  sectionHint(v: Vault): string {
+    const lines = this.entityTypes(v)
+      .map((t) => {
+        const s = this.typeSections(v, t)
+        return s.length ? `${t}: ${s.join(', ')}` : ''
+      })
+      .filter(Boolean)
+    if (!lines.length) return ''
+    return [
+      '- Höchstens 12 knappe Fakten je Entität; Zusammengehöriges (z. B. alle Attributwerte) in EINEM Fakt.',
+      '- Jeder Fakt kommt als {"text", "section"}: "section" ist die passende Überschrift der Notiz dieses Typs (Liste unten) für DAUERHAFTE Angaben, z. B. Werte zu „Kampfwerte“, Herkunft zu „Hintergrundgeschichte“. Was in diesem Text nur passiert (Ereignisse, Handlungen, Erlebnisse), bekommt "section" leer – es landet im Verlauf. Passt keine Überschrift, ebenfalls leer.',
+      '- "sheet_of": Beschreibt der ganze Text im Kern eine einzige Sache (Charakterbogen, Steckbrief, Rezept, Datenblatt, Lebenslauf), deren Namen; sonst leer.',
+      'Abschnitte je Typ:',
+      ...lines.map((l) => `  ${l}`),
+    ].join('\n')
   }
 
   /**
@@ -386,7 +560,7 @@ export class Curator {
       })
       .filter(Boolean)
     if (!lines.length) return ''
-    return ['- "properties" je Typ – ausfüllen, wenn der Text es eindeutig sagt (z. B. Volk und Klasse aus „Paladin Stufe 1 (Mensch)“), sonst weglassen; bei Auswahlfeldern nur die genannten Werte:', ...lines.map((l) => `  ${l}`)].join('\n')
+    return ['Felder je Typ ("properties" – ausfüllen, wenn der Text es eindeutig sagt, z. B. Volk und Klasse aus „Paladin Stufe 1 (Mensch)“, sonst weglassen; bei Auswahlfeldern nur die genannten Werte):', ...lines.map((l) => `  ${l}`)].join('\n')
   }
 
   /** Text in Abschnitte ≤ budget zerlegen (an Überschriften/Absätzen). */
@@ -420,7 +594,14 @@ export class Curator {
         type: str(e?.type).toLowerCase(),
         mentioned_as: arr(e?.mentioned_as).map(str).filter(Boolean),
         summary: str(e?.summary),
-        facts: arr(e?.facts).map(str).filter(Boolean),
+        facts: arr(e?.facts)
+          .map((f: any) => (typeof f === 'string' ? f.trim() : str(f?.text)))
+          .filter(Boolean),
+        sections: Object.fromEntries(
+          arr(e?.facts)
+            .filter((f: any) => f && typeof f === 'object' && str(f.text) && str(f.section))
+            .map((f: any) => [norm(str(f.text)), str(f.section)]),
+        ),
         properties: Object.fromEntries(
           Object.entries(e?.properties && typeof e.properties === 'object' ? e.properties : {})
             .map(([k, v]) => [k, str(v)])
@@ -445,6 +626,7 @@ export class Curator {
       facts: arr(raw?.facts)
         .map((f: any) => (typeof f === 'string' ? { text: f.trim(), visibility: 'players' } : { text: str(f?.text), visibility: f?.visibility === 'dm' ? 'dm' : 'players' }))
         .filter((f: any) => f.text) as Extraction['facts'],
+      sheet_of: str(raw?.sheet_of) || null,
       relations: arr(raw?.relations)
         .map(
           (r: any): ExRelation => ({
@@ -473,7 +655,7 @@ export class Curator {
         const cur = ents.get(k)
         if (cur && cur.type !== e.type && rank(e.type) < rank(cur.type)) cur.type = e.type
         if (!cur) {
-          ents.set(k, { ...e, mentioned_as: [...e.mentioned_as], facts: [...e.facts], dm_facts: [...e.dm_facts], properties: { ...e.properties } })
+          ents.set(k, { ...e, mentioned_as: [...e.mentioned_as], facts: [...e.facts], dm_facts: [...e.dm_facts], properties: { ...e.properties }, sections: { ...(e.sections ?? {}) } })
           continue
         }
         cur.mentioned_as = uniq([...cur.mentioned_as, ...e.mentioned_as], norm)
@@ -482,6 +664,7 @@ export class Curator {
         // Kurzbeschreibung bevorzugt aus dem Spieler-sichtbaren Teil
         cur.summary = cur.visibility === 'dm' && e.visibility === 'players' ? e.summary || cur.summary : cur.summary || e.summary
         cur.properties = { ...cur.properties, ...e.properties }
+        cur.sections = { ...(e.sections ?? {}), ...(cur.sections ?? {}) }
         cur.confidence = Math.max(cur.confidence, e.confidence)
         cur.rooms = uniq([...(cur.rooms ?? []), ...(e.rooms ?? [])], (r) => norm(r.name))
         if (e.visibility === 'players') cur.visibility = 'players'
@@ -497,6 +680,7 @@ export class Curator {
       long.dm_facts = uniq([...long.dm_facts, ...short.dm_facts], norm)
       long.summary = long.summary || short.summary
       long.properties = { ...short.properties, ...long.properties }
+      long.sections = { ...(short.sections ?? {}), ...(long.sections ?? {}) }
       long.rooms = uniq([...(long.rooms ?? []), ...(short.rooms ?? [])], (r) => norm(r.name))
       if (short.visibility === 'players') long.visibility = 'players'
       ents.delete(norm(short.name))
@@ -521,6 +705,7 @@ export class Curator {
         list.flatMap((x) => x.relations ?? []),
         (r) => `${norm(r.from)}|${r.kind}|${norm(r.to)}`,
       ),
+      sheet_of: list.find((x) => x.sheet_of)?.sheet_of ?? null,
     }
   }
 
@@ -666,7 +851,7 @@ export class Curator {
     v: Vault,
     ex: Extraction,
     resolutions: Resolution[],
-    ctx: { sourceKey: string; sourceLink: string | null; sourceNoteId?: string | null; campaign: string | null; mode: 'auto' | 'review'; exclude?: Set<string>; playersText?: string; forceDm?: boolean },
+    ctx: { sourceKey: string; sourceLink: string | null; sourceNoteId?: string | null; campaign: string | null; mode: 'auto' | 'review'; exclude?: Set<string>; playersText?: string; forceDm?: boolean; sheetForced?: boolean },
   ): Operation[] {
     const cfg = v.config.curator
     const ops: Operation[] = []
@@ -691,15 +876,69 @@ export class Curator {
       const playersNorm = ctx.playersText ? norm(ctx.playersText) : null
       const namedForPlayers = !!playersNorm && [e.name, ...e.mentioned_as].some((n) => n.length > 2 && playersNorm.includes(norm(n)))
       const playersVisible = e.visibility === 'players' || e.facts.length > 0 || namedForPlayers
-      const content = (withSummary: boolean) => {
-        const lines = [...(withSummary && playersVisible && e.summary ? [e.summary] : []), ...e.facts]
-        return bullet(lines)
+      const fallback = (type: string) => v.typeDef(type).section ?? section
+      // Kurzbeschreibung gehört in den Überblick, sofern der Typ so einen Abschnitt hat
+      const overview = (type: string) => this.typeSections(v, type).find((h) => /überblick|beschreibung|zusammenfassung|steckbrief|overview|description|summary/i.test(h)) ?? null
+      /**
+       * Bereiche dieser Quelle je Abschnitt der Notiz: Fakten nach dem Abschnitt, den das Modell genannt hat
+       * (sonst Sammelabschnitt), beim Steckbrief zuerst dessen Inhalt. Was die Notiz schon sagt, entfällt.
+       */
+      const sectionBlocks = (type: string, lines: string[], sheet: Record<string, string> | null, dm: boolean, existing: string[] | null): BlockSpec[] => {
+        const groups = new Map<string, string[]>()
+        const add = (sec: string, part: string) => {
+          if (!groups.has(sec)) groups.set(sec, [])
+          groups.get(sec)!.push(part)
+        }
+        const sheetLines: string[] = []
+        // Steckbrief: ein fester Bereich je Abschnitt und Notiz – ein neu eingelesener Bogen ersetzt den alten
+        const sheetBlocks: BlockSpec[] = []
+        for (const [h, md] of Object.entries(sheet ?? {})) {
+          const text = String(md ?? '').trim()
+          if (!text) continue
+          const sec = this.matchSection(v, type, h) ?? fallback(type)
+          sheetBlocks.push({ key: `${dm ? 'steckbrief:dm' : 'steckbrief'}@${slugify(sec)}`, heading: sec, content: text, source: ctx.sourceLink, visibility: dm ? 'dm' : null })
+          sheetLines.push(...text.split('\n').map((l) => l.replace(/^\s*([-*+]|\d+[.)]|\|)\s*/, '').trim()).filter((l) => l.length > 3))
+        }
+        // Ein Stichpunkt kann mehrere Zeilen des Steckbriefs zusammenfassen (z. B. alle Attribute) – auch gegen das Ganze prüfen
+        if (sheetLines.length) {
+          // Die Felder des Steckbriefs zählen mit („Klasse Paladin, Volk Mensch“ steht dann schon da)
+          const labels = new Map((v.typeDef(type).properties ?? []).map((p) => [p.name, p.label]))
+          const props = Object.entries(e.properties).map(([k, val]) => `${labels.get(k) ?? k} ${val}`)
+          sheetLines.push([...Object.values(sheet ?? {}), ...props, e.name].join('\n'))
+        }
+        const bullets = new Map<string, string[]>()
+        for (const l of lines) {
+          if (existing && alreadyStated(l, existing)) continue
+          // Fakten und Steckbrief stammen aus demselben Dokument: Umformulierungen großzügiger als Doppelung werten
+          if (sheetLines.length && alreadyStated(l, sheetLines, 0.6)) continue
+          const sec = this.matchSection(v, type, e.sections?.[norm(l)]) ?? (l === e.summary ? overview(type) : null) ?? fallback(type)
+          if (!bullets.has(sec)) bullets.set(sec, [])
+          bullets.get(sec)!.push(l)
+        }
+        for (const [sec, ls] of bullets) add(sec, bullet(ls))
+        const base = dm ? `${ctx.sourceKey}:dm` : ctx.sourceKey
+        return [
+          ...sheetBlocks,
+          ...[...groups].map(([sec, parts]) => ({
+            key: sec === fallback(type) ? base : `${base}@${slugify(sec)}`,
+            heading: sec,
+            content: parts.join('\n\n'),
+            source: ctx.sourceLink,
+            visibility: (dm ? 'dm' : null) as BlockSpec['visibility'],
+          })),
+        ]
       }
-      const dmContent = (withSummary: boolean) => bullet([...(withSummary && !playersVisible && e.summary ? [e.summary] : []), ...e.dm_facts])
-      const dmBlock = (type: string): BlockSpec | null => {
-        const c = dmContent(r.match === 'new')
-        return c ? { key: `${ctx.sourceKey}:dm`, heading: v.typeDef(type).section ?? section, content: c, source: ctx.sourceLink, visibility: 'dm' } : null
+      /** Zeilen der Notiz ohne die Bereiche dieser Quelle (die werden ohnehin neu geschrieben) */
+      const existingLines = (note: Note): string[] => {
+        let b = note.body
+        const replaced = (key: string) => isCuratorKey(ctx.sourceKey, key) || (!!e.sheet && key.startsWith('steckbrief'))
+        for (const blk of [...listBlocks(b)].reverse()) if (replaced(blk.key)) b = b.slice(0, blk.start) + b.slice(blk.end)
+        return stripBlockMarkers(b)
+          .split('\n')
+          .map((l) => l.replace(/^\s*([-*+]|\d+[.)])\s+/, '').trim())
+          .filter((l) => l.length > 3 && !/^#/.test(l))
       }
+      const reason = r.method !== 'exact' ? `Zugeordnet über ${r.method === 'llm' ? 'LLM' : 'Ähnlichkeit'}${r.reason ? `: ${r.reason}` : ''}` : undefined
       const key = ctx.sourceKey
       if (r.match === 'new') {
         const props: Record<string, any> = {}
@@ -716,11 +955,12 @@ export class Curator {
         Object.assign(fm, props)
         if (aliases.length) fm.aliases = aliases
         fm.visibility = playersVisible ? 'players' : 'dm'
-        const heading = v.typeDef(e.type).section ?? section
-        const pc = content(true)
-        const dm = dmBlock(e.type)
-        const main: BlockSpec | null = pc ? { key, heading, content: pc, source: ctx.sourceLink, visibility: null } : dm
-        const block = main ?? { key, heading, content: bullet([`Erwähnt in ${ctx.sourceLink ?? 'einer Quelle'}`]), source: ctx.sourceLink, visibility: null }
+        const heading = fallback(e.type)
+        const blocks = [
+          ...sectionBlocks(e.type, [...(playersVisible && e.summary ? [e.summary] : []), ...e.facts], playersVisible ? (e.sheet ?? null) : null, false, null),
+          ...sectionBlocks(e.type, [...(!playersVisible && e.summary ? [e.summary] : []), ...e.dm_facts], playersVisible ? null : (e.sheet ?? null), true, null),
+        ]
+        const block = blocks[0] ?? { key, heading, content: bullet([`Erwähnt in ${ctx.sourceLink ?? 'einer Quelle'}`]), source: ctx.sourceLink, visibility: null }
         ops.push({
           op: 'create_entity',
           type: e.type,
@@ -728,7 +968,7 @@ export class Curator {
           campaign: ctx.campaign,
           frontmatter: fm,
           block,
-          extra_blocks: [...(main === dm || !dm ? [] : [dm]), ...roomsBlock(e)],
+          extra_blocks: [...blocks.slice(1), ...roomsBlock(e)],
           confidence: r.confidence,
           reason: e.summary || undefined,
         })
@@ -740,33 +980,21 @@ export class Curator {
       linkTitle(note.type, note.title, !playersVisible)
       for (const rb of roomsBlock(e))
         ops.push({ op: 'append_block', note_id: note.id, note_title: note.title, block: rb, confidence: r.confidence })
-      const blockVis = null
-      const facts = content(false)
-      const dm = dmBlock(note.type)
-      if (dm)
-        ops.push({
-          op: 'append_block',
-          note_id: note.id,
-          note_title: note.title,
-          block: dm,
-          confidence: r.confidence,
-          reason: r.method !== 'exact' ? `Zugeordnet über ${r.method === 'llm' ? 'LLM' : 'Ähnlichkeit'}${r.reason ? `: ${r.reason}` : ''}` : undefined,
-        })
-      if (facts) {
-        ops.push({
-          op: 'append_block',
-          note_id: note.id,
-          note_title: note.title,
-          block: { key, heading: v.typeDef(note.type).section ?? section, content: facts, source: ctx.sourceLink, visibility: blockVis },
-          confidence: r.confidence,
-          reason: r.method !== 'exact' ? `Zugeordnet über ${r.method === 'llm' ? 'LLM' : 'Ähnlichkeit'}${r.reason ? `: ${r.reason}` : ''}` : undefined,
-        })
-      } else if (ctx.sourceLink && !dm) {
+      // Ein nur vermuteter Steckbrief ersetzt nie einen vorhandenen – das darf nur ein ausdrücklich eingelesener Bogen
+      if (e.sheet && !ctx.sheetForced && /<!--\s*basalt:block key="steckbrief/.test(note.body)) delete e.sheet
+      const existing = existingLines(note)
+      const blocks = [
+        ...sectionBlocks(note.type, e.facts, playersVisible ? (e.sheet ?? null) : null, false, existing),
+        ...sectionBlocks(note.type, e.dm_facts, playersVisible ? null : (e.sheet ?? null), true, existing),
+      ]
+      if (blocks.length) {
+        ops.push({ op: 'append_block', note_id: note.id, note_title: note.title, block: blocks[0], extra_blocks: blocks.slice(1), confidence: r.confidence, reason })
+      } else if (ctx.sourceLink) {
         ops.push({
           op: 'add_mention',
           note_id: note.id,
           note_title: note.title,
-          block: { key, heading: v.typeDef(note.type).section ?? section, content: `- Erwähnt in ${ctx.sourceLink}`, source: ctx.sourceLink, visibility: blockVis },
+          block: { key, heading: fallback(note.type), content: `- Erwähnt in ${ctx.sourceLink}`, source: ctx.sourceLink, visibility: null },
           confidence: r.confidence,
         })
       }
@@ -1104,7 +1332,7 @@ export class Curator {
       if (existing) return this.preview(v, { ...op, op: 'append_block', note_id: existing })
       const fm = { type: op.type, title: op.title, ...(op.frontmatter ?? {}) }
       const folder = v.folderFor(op.type!, op.campaign ?? null, op.title!)
-      let body = v.templateBody(v.typeDef(op.type!).template, { title: op.title!, date: nowIso().slice(0, 10), campaign: op.campaign ?? '', type: op.type! })
+      let body = withoutPlaceholders(v.templateBody(v.typeDef(op.type!).template, { title: op.title!, date: nowIso().slice(0, 10), campaign: op.campaign ?? '', type: op.type! }))
       if (op.block) body = setBlock(body, { ...op.block, updated: nowIso().slice(0, 16) })
       for (const b of op.extra_blocks ?? []) body = setBlock(body, { ...b, updated: nowIso().slice(0, 16) })
       return { path: `${folder ? folder + '/' : ''}${op.title}.md`, before: '', after: composeNote(stringifyFrontmatter(fm), body) }
@@ -1119,9 +1347,12 @@ export class Curator {
     let after = note.raw
     switch (op.op) {
       case 'append_block':
-      case 'add_mention':
-        after = composeNote(p.fmText, setBlock(p.body, { ...op.block!, updated: nowIso().slice(0, 16) }))
+      case 'add_mention': {
+        let body = setBlock(p.body, { ...op.block!, updated: nowIso().slice(0, 16) })
+        for (const b of op.extra_blocks ?? []) body = setBlock(body, { ...b, updated: nowIso().slice(0, 16) })
+        after = composeNote(p.fmText, body)
         break
+      }
       case 'add_alias':
         after = composeNote(mergeFrontmatterText(p.fmText, { aliases: uniq([...note.aliases, op.alias!], norm) }), p.body)
         break
@@ -1194,7 +1425,12 @@ export class Curator {
           for (const b of op.extra_blocks ?? []) await v.putBlock(existing, b, wo)
           return { updated: existing }
         }
-        const note = await v.createNote({ type: op.type, title, frontmatter: op.frontmatter }, wo)
+        // Vorlage ohne leere Platzhalter („- “, „1. “) – der Kurator füllt die Abschnitte selbst
+        const tpl = v.typeDef(op.type ?? 'note').template
+        const note = await v.createNote(
+          { type: op.type, title, frontmatter: op.frontmatter, ...(tpl ? { body: withoutPlaceholders(v.templateBody(tpl, { title, date: nowIso().slice(0, 10), campaign: op.campaign ?? '', type: op.type ?? 'note' })) } : {}) },
+          wo,
+        )
         if (op.block) await v.putBlock(note.id, op.block, wo)
         for (const b of op.extra_blocks ?? []) await v.putBlock(note.id, b, wo)
         return { created: note.id }
@@ -1208,6 +1444,7 @@ export class Curator {
         }
         if (!id || !v.readNote(id)) return { skipped: 'Notiz nicht gefunden' }
         await v.putBlock(id, op.block!, wo)
+        for (const b of op.extra_blocks ?? []) await v.putBlock(id, b, wo)
         return { updated: id }
       }
       case 'add_alias': {
@@ -1329,7 +1566,12 @@ export class Curator {
       } else {
       // Das Profil kann für bestimmte Quellen eigene Regeln setzen
       const rules = src ? profileOf(v)?.sourceRules?.(src) : null
-      const hint = rules?.hint ?? ''
+      // Steckbrief gewünscht: Die Erkennung soll die Hauptsache nur kurz fassen – der vollständige Steckbrief entsteht
+      // danach in einem eigenen Schritt (sonst schreibt das Modell bei Bögen voller Werte über die Längengrenze hinaus)
+      const sheetHint = input.sheet
+        ? '- Der Text ist ein Steckbrief/Datenblatt einer einzigen Sache (Name in "sheet_of"). Für diese Hauptsache nur 3–5 zusammenfassende Fakten und die Felder; alle Einzelwerte übernimmt ein eigener Schritt. Andere erwähnte Dinge wie gewohnt.'
+        : ''
+      const hint = [rules?.hint ?? '', sheetHint].filter(Boolean).join('\n')
       const forceDm = input.forceDm || !!rules?.restricted
       const { extraction, chunks, model, context, warnings } = await this.extract(
         v,
@@ -1354,6 +1596,23 @@ export class Curator {
         for (const r of extraction.relations) r.visibility = 'dm'
       }
       foldRooms(extraction)
+      // Steckbrief: Geht es im ganzen Dokument um eine Sache, deren Notiz vollständig aufbauen statt nur Fakten anhängen
+      const main = this.sheetEntity(extraction, !!input.sheet)
+      if (main) {
+        check()
+        progress.phase = 'Steckbrief'
+        progress.sheet = true
+        progress.tokens = 0
+        try {
+          const sheet = await this.buildSheet(v, main, input.text, signal, (t) => (progress.tokens = t))
+          if (Object.keys(sheet.sections).length) main.sheet = sheet.sections
+          main.properties = { ...main.properties, ...sheet.properties }
+        } catch (e) {
+          if (isCancelled(e)) throw e
+          warnings.push(`Steckbrief für „${main.name}“ nicht erstellt: ${(e as Error).message}`)
+        }
+      }
+      for (const e of extraction.entities) this.cleanProperties(v, e, input.text)
       const resolutions: Resolution[] = []
       progress.phase = 'Abgleichen'
       progress.tokens = 0
@@ -1378,6 +1637,7 @@ export class Curator {
         exclude,
         playersText: forceDm ? '' : (input.playersText ?? input.text),
         forceDm,
+        sheetForced: !!input.sheet,
       })
       const llmInfo = JSON.stringify({ model, context, chunks, ...(warnings.length ? { warnings } : {}) })
       this.db.run('UPDATE runs SET extraction = ?, plan = ?, llm = ? WHERE id = ?', JSON.stringify({ ...extraction, resolutions }), JSON.stringify(ops), llmInfo, runId)
@@ -1419,7 +1679,14 @@ export class Curator {
       // Beiträge derselben Quelle, die nicht mehr vorkommen, entfernen (nur bei automatischen Läufen)
       if (input.mode === 'auto' && !linkOnly) {
         const keys = curatorKeys(input.sourceKey)
-        const rows = this.db.all<{ note_id: string; key: string }>(`SELECT note_id, key FROM blocks WHERE vault = ? AND key IN (${keys.map(() => '?').join(',')})`, v.id, ...keys)
+        const like = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
+        const rows = this.db.all<{ note_id: string; key: string }>(
+          `SELECT note_id, key FROM blocks WHERE vault = ? AND (key IN (${keys.map(() => '?').join(',')}) OR key LIKE ? ESCAPE '\\' OR key LIKE ? ESCAPE '\\')`,
+          v.id,
+          ...keys,
+          `${like(input.sourceKey)}@%`,
+          `${like(input.sourceKey)}:dm@%`,
+        )
         for (const r of rows) {
           if (touched.has(`${r.note_id}|${r.key}`)) continue
           // Blöcke, die per Vorschlag kommen würden, nicht entfernen

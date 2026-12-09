@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.0] – 2026-12-09
+
+### Added
+
+- Sheets: when a text essentially describes one thing – a character sheet, a recipe, a data sheet – the curator builds a
+  complete sheet from it instead of a list of facts: all properties and every section of the type's template, numbers
+  as tables, enumerations as lists. Detected automatically; the new checkbox “Import as sheet” in the inbox and the
+  document upload (API: `sheet: true`) forces it. Importing the same sheet again replaces the old one.
+- D&D plugin: character template with sections for attributes, combat values, skills & saving throws, attacks &
+  spells, equipment, features, backstory, personality and relations, and the fields level, background and alignment;
+  NPCs get “Werte” (stats) and “Beziehungen” (relations). Unchanged old templates are updated, customised ones are kept.
+
+### Changed
+
+- The curator files lasting details into the matching section of the note's template and events from sessions under
+  “Aus den Sessions” instead of putting everything into one list.
+- The curator no longer adds details a note or its properties already state, and drops empty template placeholders in
+  new notes.
+
+### Fixed
+
+- The curator no longer guesses a status (e.g. “alive”) that the text does not mention, and numeric fields such as the
+  level are stored as numbers.
+
 ## [0.32.0] – 2026-12-09
 
 ### Added

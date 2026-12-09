@@ -97,7 +97,7 @@ describe('Neu ordnen im Chat', () => {
     expect((r.json() as any).summary).toContain('bleibt es')
     // Das Modell hat nur Nummern bekommen und zurückgegeben – der Text stammt aus dem Original
     expect(llm.calls.at(-1)!.user).toContain('[4] (nur DM) - Er hat RK 18 und 14 TP.')
-    expect(llm.calls.at(-1)!.user).toContain('LEERE EIGENSCHAFTEN: player (Spieler:in), class (Klasse), race (Volk)')
+    expect(llm.calls.at(-1)!.user).toContain('LEERE EIGENSCHAFTEN: player (Spieler:in), class (Klasse), level (Stufe), race (Volk), background (Hintergrund), alignment (Gesinnung)')
     const before = (await ctx.app.inject({ method: 'GET', url: `${A}/vaults/dnd/notes/${id}`, headers: ctx.auth })).json() as any
     expect(before.frontmatter.class).toBeUndefined()
     const ok = await ctx.app.inject({ method: 'POST', url: `${A}/vaults/dnd/chat/edit/${p.id}/accept`, headers: ctx.auth })
@@ -115,6 +115,7 @@ describe('Neu ordnen im Chat', () => {
   it('der Kurator bekommt die Eigenschaften je Typ genannt', () => {
     const v = ctx.services.vaults.get('dnd')
     const prompt = ctx.services.curator.systemPrompt(v, null, '')
-    expect(prompt).toContain('character: player = Spieler:in, class = Klasse, race = Volk')
+    expect(prompt).toContain('character: player = Spieler:in, class = Klasse, level = Stufe, race = Volk, background = Hintergrund, alignment = Gesinnung')
+    expect(prompt).toContain('character: Überblick, Attribute, Kampfwerte')
   })
 })

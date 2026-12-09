@@ -40,7 +40,7 @@ describe('Notiz-App fürs Leben', () => {
     fs.writeFileSync(file, old)
     ctx.services.vaults.get('leben').loadConfig()
     expect(Object.keys(ctx.services.vaults.get('leben').config.types)).toContain('journal')
-    expect(fs.readFileSync(file, 'utf8')).toMatch(/preset_revision: 4/)
+    expect(fs.readFileSync(file, 'utf8')).toMatch(/preset_revision: 5/)
   })
 
   it('„Heute“ legt den Tagebuch-Eintrag einmal an und findet ihn danach wieder', async () => {

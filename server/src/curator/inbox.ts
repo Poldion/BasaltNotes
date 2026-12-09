@@ -7,10 +7,10 @@ import { EventBus } from '../events.js'
 import { JobQueue } from '../jobs.js'
 import { ApiError, invalid, isCancelled, notFound } from '../lib/errors.js'
 import { clampLimit, decodeCursor, encodeCursor, renameRetry, sha256, slugify, writeFileAtomic } from '../lib/util.js'
-import { removeBlock, stripBlockMarkers, stripDmBlocks } from '../notes/markdown.js'
+import { listBlocks, removeBlock, stripBlockMarkers, stripDmBlocks } from '../notes/markdown.js'
 import type { Note, Vault } from '../notes/vault.js'
 import type { VaultManager } from '../notes/vaults.js'
-import { Curator, curatorKeys } from './curator.js'
+import { Curator, isCuratorKey } from './curator.js'
 import { extractDocument } from './documents.js'
 
 export interface InboxAttachment {
@@ -28,6 +28,8 @@ export interface InboxPayload {
   campaign?: string
   attachments?: InboxAttachment[]
   curate?: 'auto' | 'review' | 'none'
+  /** Als Steckbrief einlesen: Das Dokument beschreibt eine Sache (Charakterbogen, Rezept …) */
+  sheet?: boolean
   /** Hochgeladenes Dokument (PDF, Word, …), liegt als Anhang im Vault */
   document?: { name: string; kind: string; pages: number | null; size: number }
 }
@@ -40,6 +42,7 @@ export interface DocumentUpload {
   campaign?: string
   curate?: 'auto' | 'review' | 'none'
   visibility?: 'dm' | 'players'
+  sheet?: boolean
 }
 
 export class Inbox {
@@ -165,6 +168,7 @@ export class Inbox {
       note: { type, title, frontmatter: { ...(visibility ? { visibility } : {}), document: attachment, document_kind: doc.kind, ...(doc.pages ? { pages: doc.pages } : {}) }, body: doc.text },
       campaign: up.campaign || undefined,
       curate: up.curate ?? 'auto',
+      ...(up.sheet ? { sheet: true } : {}),
       document: { name: attachment, kind: doc.kind, pages: doc.pages, size: up.data.length },
     })
   }
@@ -203,6 +207,7 @@ export class Inbox {
         text: this.inputText(v, payload, note),
         playersText: dmOnly ? '' : this.inputText(v, { ...payload, attachments: (payload.attachments ?? []).filter((a) => a?.visibility !== 'dm') }, note),
         forceDm: dmOnly,
+        sheet: !!payload.sheet,
         campaign: payload.campaign ?? note?.campaign ?? null,
         mode: row.curate === 'review' ? 'review' : 'auto',
         inboxId,
@@ -362,7 +367,7 @@ export class Inbox {
     const sourceKey = note.frontmatter.source ? String(note.frontmatter.source) : `note:${note.id}`
     // Kurator-eigene Bereiche nicht erneut einlesen
     let text = note.body
-    for (const key of curatorKeys(sourceKey)) text = removeBlock(text, key).body
+    for (const b of [...listBlocks(text)].reverse()) if (isCuratorKey(sourceKey, b.key)) text = removeBlock(text, b.key).body
     return this.curator.run({
       vault: v.id,
       sourceKey,

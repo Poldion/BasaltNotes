@@ -56,6 +56,8 @@ export interface PresetDef {
   curator?: { section?: string; profile?: string; mode?: 'full' | 'link' }
   /** Typen, die mit einer Revision hinzugekommen sind */
   added_types?: Record<number, string[]>
+  /** Geänderte Standardvorlagen je Revision: Name → frühere Texte (nur unveränderte Vorlagen werden ersetzt) */
+  updated_templates?: Record<number, Record<string, string[]>>
   /** Englische Ordnernamen */
   folders_en?: Record<string, string>
   /** Beispiel-Vault zum Ausprobieren */

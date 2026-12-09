@@ -144,7 +144,7 @@ export const NOTES_TYPES: Record<string, TypeDef> = {
 }
 
 /** Stand der Vorlagen – ältere Vaults bekommen neue Standardtypen beim Öffnen nachgerüstet */
-export const PRESET_REVISION = 4
+export const PRESET_REVISION = 5
 /** Typen, die mit einer Revision hinzugekommen sind */
 const NOTES_ADDED: Record<number, string[]> = {
   4: ['journal', 'task', 'list', 'event', 'recipe', 'idea', 'bookmark', 'howto'],
@@ -206,6 +206,11 @@ export interface PresetDef {
   curator?: Partial<CuratorConfig>
   /** Typen, die mit einer Revision hinzugekommen sind */
   added_types?: Record<number, string[]>
+  /**
+   * Vorlagen, die sich mit einer Revision geändert haben: Name → frühere Standardtexte. Bestehende Vaults bekommen die
+   * neue Vorlage nur, wenn ihre Vorlage noch einem früheren Standard entspricht (also nie selbst angepasst wurde).
+   */
+  updated_templates?: Record<number, Record<string, string[]>>
   /** Englische Ordnernamen für Vaults, die auf Englisch angelegt werden */
   folders_en?: Record<string, string>
   /** Beispiel-Vault zum Ausprobieren */

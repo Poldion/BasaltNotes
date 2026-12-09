@@ -40,7 +40,10 @@ export const DND_TYPES: PresetDef['types'] = {
       P.campaign,
       { name: 'player', label: 'Spieler:in', type: 'text' },
       { name: 'class', label: 'Klasse', type: 'text' },
+      { name: 'level', label: 'Stufe', type: 'number' },
       { name: 'race', label: 'Volk', type: 'text' },
+      { name: 'background', label: 'Hintergrund', type: 'text' },
+      { name: 'alignment', label: 'Gesinnung', type: 'text' },
       P.status(['lebendig', 'tot', 'verschollen']),
     ],
   },
@@ -127,8 +130,9 @@ export const DND_PRESET: PresetDef = {
   templates: {
     campaign: `${H}## Übersicht\n\n## Hausregeln\n`,
     session: `${H}## Was bisher geschah\n\n## Ereignisse\n`,
-    character: `${H}## Hintergrund\n\n## Aus den Sessions\n`,
-    npc: `${H}## Beschreibung\n\n## Motive (DM)\n\n## Aus den Sessions\n`,
+    // Charakterbogen: der Kurator sortiert in diese Abschnitte ein, ein eingelesener Bogen füllt sie vollständig
+    character: `${H}## Überblick\n\n## Attribute\n\n## Kampfwerte\n\n## Fertigkeiten & Rettungswürfe\n\n## Angriffe & Zauber\n\n## Ausrüstung\n\n## Merkmale & Talente\n\n## Hintergrundgeschichte\n\n## Persönlichkeit\n\n## Beziehungen\n\n## Aus den Sessions\n`,
+    npc: `${H}## Beschreibung\n\n## Werte\n\n## Motive (DM)\n\n## Beziehungen\n\n## Aus den Sessions\n`,
     location: `${H}## Beschreibung\n\n## Bewohner\n\n## Aus den Sessions\n`,
     faction: `${H}## Ziele\n\n## Mitglieder\n\n## Aus den Sessions\n`,
     monster: `${H}## Beschreibung\n\n## Werte\n\n## Taktik\n\n## Beute\n\n## Aus den Sessions\n`,
@@ -139,6 +143,12 @@ export const DND_PRESET: PresetDef = {
   },
   curator: { section: 'Aus den Sessions', profile: 'dnd' },
   added_types: { 2: ['script'], 3: ['monster'] },
+  updated_templates: {
+    5: {
+      character: [`${H}## Hintergrund\n\n## Aus den Sessions\n`],
+      npc: [`${H}## Beschreibung\n\n## Motive (DM)\n\n## Aus den Sessions\n`],
+    },
+  },
   folders_en: { Charaktere: 'Characters', Orte: 'Locations', Fraktionen: 'Factions', Gegenstände: 'Items', Skripte: 'Scripts' },
   example: {
     name: EXAMPLE_NAME,

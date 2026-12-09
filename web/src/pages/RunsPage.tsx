@@ -298,7 +298,8 @@ function RunDetail({ vault, runId, onBack, onChanged }: { vault: string; runId: 
   )
 }
 
-const PHASES = ['Erkennen', 'Abgleichen', 'Anwenden'] as const
+const PHASES = ['Erkennen', 'Abgleichen', 'Anwenden']
+const SHEET_PHASES = ['Erkennen', 'Steckbrief', 'Abgleichen', 'Anwenden']
 
 function duration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
@@ -308,14 +309,17 @@ function duration(ms: number): string {
 
 /** Fortschritt eines laufenden Laufs: Phase, Abschnitt, Tokens, Laufzeit, Stoppen */
 function LiveProgress({ progress, started, now, canStop, onStop }: { progress: any | null; started: string; now: number; canStop: boolean; onStop: () => void }) {
-  const phase = progress?.phase ?? tr('Erkennen')
-  const idx = PHASES.indexOf(phase)
+  const phase = progress?.phase ?? 'Erkennen'
+  const phases = progress?.sheet ? SHEET_PHASES : PHASES
+  const idx = phases.indexOf(phase)
   const elapsed = now - new Date(progress?.started ?? started).getTime()
   let detail = tr('Wartet auf das LLM …')
   if (progress) {
     if (phase === 'Erkennen') {
       const part = progress.steps > 1 ? tr('Abschnitt {step}/{steps}', { step: progress.step, steps: progress.steps }) : tr('Text')
       detail = progress.tokens ? tr('{part} · das LLM schreibt: {tokens} Tokens', { part: part, tokens: progress.tokens }) : tr('{part} · das LLM liest den Text ein …', { part: part })
+    } else if (phase === 'Steckbrief') {
+      detail = progress.tokens ? tr('Steckbrief wird aufgebaut · das LLM schreibt: {tokens} Tokens', { tokens: progress.tokens }) : tr('Steckbrief wird aufgebaut …')
     } else if (phase === 'Abgleichen') {
       detail = progress.steps ? tr('Eintrag {step}/{steps} mit dem Bestand abgleichen', { step: progress.step, steps: progress.steps }) : tr('Erkannte Einträge mit dem Bestand abgleichen')
     } else detail = tr('Änderungen werden geschrieben …')
@@ -334,7 +338,7 @@ function LiveProgress({ progress, started, now, canStop, onStop }: { progress: a
         )}
       </div>
       <div className="row" style={{ gap: 6 }}>
-        {PHASES.map((p, i) => (
+        {phases.map((p, i) => (
           <span key={p} className={`chip ${i < idx ? 'ok' : i === idx ? 'accent' : ''}`}>
             {i < idx ? '✓' : i + 1} {tr(p)}
           </span>

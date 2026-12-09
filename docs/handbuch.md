@@ -331,6 +331,20 @@ Eingang → 1 Erkennen → 2 Abgleichen → 3 Planen → 4 Anwenden/Vorschlagen 
   Kurzform/voller Name, ähnliche Schreibweisen und gleiche Titel mit anderem Typ und legt Zusammenführ-Vorschläge an.
   Abgelehnte Paare werden nicht erneut vorgeschlagen. Beim Zusammenführen wandern Kurator-Beiträge als Bereiche mit,
   fehlende Eigenschaften werden übernommen, Links umgebogen.
+- **Einsortieren nach Vorlage:** Dauerhafte Angaben (Aussehen, Werte, Ausrüstung, Motive …) kommen in den passenden
+  Abschnitt der Typ-Vorlage (z. B. „Attribute“, „Ausrüstung“, „Persönlichkeit“), Ereignisse aus Sessions unter
+  „Aus den Sessions“ bzw. den Sammelabschnitt des Typs. Angaben, die schon in der Notiz oder in einer Eigenschaft
+  stehen, werden nicht noch einmal eingetragen. Eigenschaften (z. B. Klasse, Stufe, Volk) setzt der Kurator nur, wenn
+  der Text sie nennt; der Status wird nie geraten.
+- **Steckbriefe:** Beschreibt ein Text im Wesentlichen eine einzige Sache – ein Charakterbogen, ein Rezept, ein
+  Datenblatt –, baut der Kurator daraus einen vollständigen Steckbrief: alle Eigenschaften und jeden Abschnitt der
+  Vorlage, Zahlenwerte als Tabelle, Aufzählungen als Liste. Er erkennt das selbst; sicher geht es mit dem Haken
+  **„Als Steckbrief einlesen“** im Eingang bzw. beim Dokument-Upload. Ein erneut eingelesener Bogen ersetzt den alten
+  Steckbrief, statt ihn zu verdoppeln; ein nur vermuteter Steckbrief überschreibt nie einen vorhandenen.
+- **Vorlagen des D&D-Plugins:** Charaktere haben die Abschnitte Überblick, Attribute, Kampfwerte, Fertigkeiten &
+  Rettungswürfe, Angriffe & Zauber, Ausrüstung, Merkmale & Talente, Hintergrundgeschichte, Persönlichkeit, Beziehungen
+  und Aus den Sessions sowie die Felder Stufe, Hintergrund und Gesinnung; NSCs zusätzlich „Werte“ und „Beziehungen“.
+  Unveränderte alte Vorlagen werden beim Update ersetzt, selbst angepasste bleiben, wie sie sind.
 - **Räume:** Räume und Bereiche innerhalb eines Ortes (z. B. „Raum A“ eines Dungeons) werden keine eigenen Notizen,
   sondern Unterabschnitte unter „Räume“ im übergeordneten Ort. Beziehungen verlinken direkt auf den Raum
   (`[[Die uralten Tunnel#Raum C – …]]`).
@@ -1025,6 +1039,7 @@ Idempotency-Key: whispernotes:job:ab12cd34:v3
 - Kampagne wird per Name zugeordnet (Groß-/Kleinschreibung egal) und bei Bedarf als Notiz angelegt;
   Sessions ohne `number` werden durchnummeriert.
 - Ohne `note` geht auch reiner Text: `{"text": "Gruppe hat den Schlüssel verkauft", "campaign": "…", "curate": "review"}`.
+- `"sheet": true` liest den Text als Steckbrief ein (z. B. ein Charakterbogen), siehe [KI-Kurator](#ki-kurator).
 
 **Dokumente hochladen** (`multipart/form-data`):
 
@@ -1036,6 +1051,7 @@ Idempotency-Key: whispernotes:job:ab12cd34:v3
 | `type` | – | Notiztyp (Standard: `script` – Skript (Vorbereitung) – im D&D-Vault, sonst `note`) |
 | `visibility` | – | Nur D&D-Vault: `dm` (Standard) oder `players`. Im Notizen-Vault gibt es keine Sichtbarkeit. |
 | `curate` | – | `auto` (Standard), `review`, `none` |
+| `sheet` | – | `true`: als Steckbrief einlesen (siehe [KI-Kurator](#ki-kurator)) |
 
 ```sh
 curl -X POST "$API/vaults/dnd/inbox/upload" -H "Authorization: Bearer $TOKEN" \

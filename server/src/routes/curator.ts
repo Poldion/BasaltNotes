@@ -30,6 +30,7 @@ const inboxSchema = {
       },
     },
     curate: { type: 'string', enum: ['auto', 'review', 'none'] },
+    sheet: { type: 'boolean' },
   },
 }
 
@@ -45,7 +46,7 @@ export const registerCurator: Register = (app: FastifyInstance, s: Services) => 
 
   app.post(
     '/vaults/:vault/inbox/upload',
-    { schema: { tags: T.inbox, summary: 'Dokument einliefern (multipart: file = PDF/DOCX/TXT/MD; optional title, type, campaign, curate, visibility) → 202' } },
+    { schema: { tags: T.inbox, summary: 'Dokument einliefern (multipart: file = PDF/DOCX/TXT/MD; optional title, type, campaign, curate, visibility, sheet=true für „Als Steckbrief einlesen“) → 202' } },
     async (req, reply) => {
       const v = vaultFor(req, s, 'inbox')
       const fields: Record<string, string> = {}
@@ -67,6 +68,7 @@ export const registerCurator: Register = (app: FastifyInstance, s: Services) => 
         campaign: fields.campaign,
         curate,
         visibility,
+        sheet: fields.sheet === 'true' || fields.sheet === '1',
       })
       reply.code(202)
       return r

@@ -31,6 +31,7 @@ export function DocumentUpload({ vault, campaigns, onUploaded }: { vault: string
   const [type, setType] = useState('')
   const [visibility, setVisibility] = useState<'dm' | 'players'>(dnd ? 'dm' : 'players')
   const [curate, setCurate] = useState<'auto' | 'review' | 'none'>('auto')
+  const [sheet, setSheet] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const busy = items.some((i) => i.status === 'lädt' || i.status === 'wartet')
 
@@ -46,6 +47,7 @@ export function DocumentUpload({ vault, campaigns, onUploaded }: { vault: string
       if (type) fd.append('type', type)
       if (dnd) fd.append('visibility', visibility)
       fd.append('curate', curate)
+      if (sheet && curate !== 'none') fd.append('sheet', 'true')
       fd.append('file', files[i], files[i].name)
       try {
         const r = await api<{ note_id: string }>(`/vaults/${enc(vault)}/inbox/upload`, { body: fd })
@@ -134,6 +136,20 @@ export function DocumentUpload({ vault, campaigns, onUploaded }: { vault: string
             <option value="review">{tr('Kurator: alles als Vorschlag')}</option>
             <option value="none">{tr('Nur ablegen')}</option>
           </select>
+        )}
+        {features.curator && curate !== 'none' && (
+          <label className="row small" style={{ gap: 4 }} title={tr('Das Dokument beschreibt eine einzige Sache – z. B. einen Charakterbogen, ein Rezept oder ein Datenblatt. Der Kurator baut daraus deren Notiz vollständig auf: alle Felder und jeder Abschnitt der Vorlage.')}>
+            <input
+              type="checkbox"
+              checked={sheet}
+              onChange={(e) => {
+                setSheet(e.target.checked)
+                // Ein Charakterbogen ist kein Spoiler – sonst bliebe er für Spieler unsichtbar
+                if (e.target.checked && dnd) setVisibility('players')
+              }}
+            />{' '}
+            {tr('Als Steckbrief einlesen')}
+          </label>
         )}
       </div>
       <p className="small muted" style={{ margin: 0 }}>

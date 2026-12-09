@@ -33,7 +33,7 @@ describe('Typ Monster', () => {
     const yaml = fs.readFileSync(file, 'utf8')
     fs.writeFileSync(file, yaml.replace(/^preset_revision:.*$/m, 'preset_revision: 2').replace(/^  monster:\n(    .*\n)+/m, ''))
     expect(v.loadConfig().types.monster).toBeTruthy()
-    expect(fs.readFileSync(file, 'utf8')).toMatch(/preset_revision: 4/)
+    expect(fs.readFileSync(file, 'utf8')).toMatch(/preset_revision: 5/)
   })
 
   it('Kurator kennt Monster; widersprüchliche Typen ergeben ein Monster statt eines Gegenstands', async () => {

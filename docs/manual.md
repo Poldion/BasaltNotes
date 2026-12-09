@@ -333,6 +333,21 @@ Inbox → 1 Recognise → 2 Match → 3 Plan → 4 Apply/propose → log + git c
   short form/full name, similar spellings and identical titles with a different type, and creates merge proposals.
   Rejected pairs are not proposed again. When merging, curator contributions move along as sections, missing properties
   are taken over and links are redirected.
+- **Filing by template:** lasting details (looks, stats, equipment, motives …) go into the matching section of the type's
+  template (e.g. “Attribute”, “Ausrüstung”, “Persönlichkeit”), events from sessions under “Aus den Sessions” or the type's
+  catch-all section. Details the note or one of its properties already states are not added again. Properties (e.g.
+  class, level, race) are only set when the text names them; the status is never guessed.
+- **Sheets:** when a text essentially describes one thing – a character sheet, a recipe, a data sheet – the curator builds
+  a complete sheet from it: every property and every section of the template, numbers as tables, enumerations as lists.
+  It detects this on its own; to be sure, tick **“Import as sheet”** in the inbox or when uploading a document. A sheet
+  imported again replaces the old one instead of duplicating it; a sheet that was only guessed never overwrites an
+  existing one.
+- **Templates of the D&D plugin:** characters have the sections Überblick (overview), Attribute, Kampfwerte (combat
+  values), Fertigkeiten & Rettungswürfe (skills & saving throws), Angriffe & Zauber (attacks & spells), Ausrüstung
+  (equipment), Merkmale & Talente (features & feats), Hintergrundgeschichte (backstory), Persönlichkeit (personality),
+  Beziehungen (relations) and Aus den Sessions (from the sessions), plus the fields level, background and alignment;
+  NPCs additionally get “Werte” (stats) and “Beziehungen”. Unchanged old templates are replaced on update, customised
+  ones stay as they are.
 - **Rooms:** rooms and areas inside a location (e.g. “Room A” of a dungeon) do not become notes of their own but
   subsections under “Räume” (rooms) in the parent location. Relations link directly to the room
   (`[[Die uralten Tunnel#Raum C – …]]`).
@@ -1022,6 +1037,7 @@ Idempotency-Key: whispernotes:job:ab12cd34:v3
 - The campaign is matched by name (case-insensitive) and created as a note if needed; sessions without a `number` are
   numbered consecutively.
 - Plain text works without `note` too: `{"text": "The party sold the key", "campaign": "…", "curate": "review"}`.
+- `"sheet": true` imports the text as a sheet (e.g. a character sheet), see [AI curator](#ai-curator).
 
 **Uploading documents** (`multipart/form-data`):
 
@@ -1033,6 +1049,7 @@ Idempotency-Key: whispernotes:job:ab12cd34:v3
 | `type` | – | Note type (default: `script` – script (prep) – in a D&D vault, otherwise `note`) |
 | `visibility` | – | D&D vault only: `dm` (default) or `players`. Notes vaults have no visibility. |
 | `curate` | – | `auto` (default), `review`, `none` |
+| `sheet` | – | `true`: import as a sheet (see [AI curator](#ai-curator)) |
 
 ```sh
 curl -X POST "$API/vaults/dnd/inbox/upload" -H "Authorization: Bearer $TOKEN" \

@@ -131,6 +131,18 @@ function words(text: string): Set<string> {
 }
 const FILLER = new Set(['er', 'es', 'sie', 'im', 'in', 'zu', 'an', 'ob', 'he', 'it', 'is', 'of', 'to', 'der', 'die', 'das', 'und', 'ist', 'ein', 'eine', 'einen', 'mit', 'von', 'den', 'dem', 'des', 'hat', 'sein', 'seine', 'seinen', 'als', 'auf', 'für', 'nicht', 'the', 'and', 'with'])
 
+/**
+ * Steht der Inhalt von `text` schon (fast) vollständig in einer der Zeilen? Für den Kurator: keine Angaben doppelt
+ * eintragen, die eine Notiz schon hat. Schwelle 0,85 wie beim Neuordnen.
+ */
+export function alreadyStated(text: string, lines: string[], threshold = 0.85): boolean {
+  const mine = words(text)
+  if (!mine.size) return false
+  const u: Unit = { id: 0, text, dm: false, list: false, under: null }
+  const best = mostSimilar(u, lines.map((l, i) => ({ id: i + 1, text: l, dm: false, list: false, under: null })))
+  return !!best && best.coverage >= threshold && mine.size >= 2
+}
+
 /** Wie viel vom Inhalt eines Bausteins steckt in einem anderen? (Anteil seiner Wörter) */
 function mostSimilar(u: Unit, others: Unit[]): { unit: Unit; coverage: number } | null {
   const mine = words(u.text)

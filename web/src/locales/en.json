@@ -947,5 +947,10 @@
   "Neu ordnen": "Rearrange",
   "Eigenschaften ergänzt: {list}": "Properties filled in: {list}",
   "Ordnet die Notiz neu, ohne den Text zu ändern. Optional oben ein Kriterium eingeben, z. B. „chronologisch“.": "Rearranges the note without changing its text. Optionally type a criterion above, e.g. “chronological”.",
-  "Mit KI neu ordnen …": "Rearrange with AI …"
+  "Mit KI neu ordnen …": "Rearrange with AI …",
+  "Steckbrief": "Sheet",
+  "Steckbrief wird aufgebaut · das LLM schreibt: {tokens} Tokens": "Building the sheet · the LLM is writing: {tokens} tokens",
+  "Steckbrief wird aufgebaut …": "Building the sheet …",
+  "Als Steckbrief einlesen": "Import as sheet",
+  "Das Dokument beschreibt eine einzige Sache – z. B. einen Charakterbogen, ein Rezept oder ein Datenblatt. Der Kurator baut daraus deren Notiz vollständig auf: alle Felder und jeder Abschnitt der Vorlage.": "The document describes one single thing – e.g. a character sheet, a recipe or a data sheet. The curator builds its note completely from it: all fields and every section of the template."
 }

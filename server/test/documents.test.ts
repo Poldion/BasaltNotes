@@ -171,7 +171,7 @@ describe('Ältere Vaults', () => {
     fs.writeFileSync(file, yaml.replace(/^preset_revision:.*\n/m, '').replace(scriptBlock, ''))
     expect(v.loadConfig().types.script).toBeTruthy()
     const after = fs.readFileSync(file, 'utf8')
-    expect(after).toMatch(/preset_revision: 4/)
+    expect(after).toMatch(/preset_revision: 5/)
     expect(after).toMatch(/^  monster:/m)
     expect(after).toMatch(/^  script:/m)
     // Wer den Typ danach entfernt, bekommt ihn nicht erneut

@@ -25,6 +25,7 @@ export function InboxPage() {
   const [text, setText] = useState('')
   const [campaign, setCampaign] = useState('')
   const [curate, setCurate] = useState<'review' | 'auto' | 'none'>('review')
+  const [sheet, setSheet] = useState(false)
   const [campaigns, setCampaigns] = useState<string[]>([])
 
   const load = useCallback(() => {
@@ -59,7 +60,7 @@ export function InboxPage() {
   const submit = async () => {
     if (!text.trim()) return
     try {
-      await api(`/vaults/${enc(vault)}/inbox`, { body: { text, campaign: campaign || undefined, curate, source: { app: 'basaltnotes' } } })
+      await api(`/vaults/${enc(vault)}/inbox`, { body: { text, campaign: campaign || undefined, curate, ...(sheet && curate !== 'none' ? { sheet: true } : {}), source: { app: 'basaltnotes' } } })
       setText('')
       toast(tr('Eingeliefert'), 'success')
       load()
@@ -113,6 +114,11 @@ export function InboxPage() {
               <option value="auto">{tr('Kurator: nach Regeln')}</option>
               <option value="none">{tr('Nur ablegen')}</option>
             </select>
+            {curate !== 'none' && (
+              <label className="row small" style={{ gap: 4 }} title={tr('Das Dokument beschreibt eine einzige Sache – z. B. einen Charakterbogen, ein Rezept oder ein Datenblatt. Der Kurator baut daraus deren Notiz vollständig auf: alle Felder und jeder Abschnitt der Vorlage.')}>
+                <input type="checkbox" checked={sheet} onChange={(e) => setSheet(e.target.checked)} /> {tr('Als Steckbrief einlesen')}
+              </label>
+            )}
             <span className="grow" />
             <button className="btn primary" onClick={submit} disabled={!text.trim()}>
               {tr('Einliefern')}

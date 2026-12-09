@@ -7,6 +7,10 @@ export interface ExEntity {
   /** Fakten nur für die Spielleitung (visibility: dm) */
   dm_facts: string[]
   properties: Record<string, string>
+  /** Abschnitt der Notiz je Fakt (norm(Fakt) → Überschrift aus der Vorlage des Typs) */
+  sections?: Record<string, string>
+  /** Steckbrief: Inhalt je Abschnitt (Markdown), wenn das Dokument im Kern diese eine Sache beschreibt */
+  sheet?: Record<string, string>
   visibility: 'dm' | 'players'
   confidence: number
   /** Räume/Bereiche innerhalb eines Ortes – werden Abschnitte statt eigener Notizen */
@@ -41,6 +45,8 @@ export interface Extraction {
   quests: ExQuest[]
   facts: { text: string; visibility: 'dm' | 'players' }[]
   relations: ExRelation[]
+  /** Name der Sache, um die es im ganzen Dokument geht (Steckbrief, Charakterbogen, Rezept …), sonst leer */
+  sheet_of?: string | null
 }
 
 export type OpKind =
