@@ -339,8 +339,12 @@ Eingang → 1 Erkennen → 2 Abgleichen → 3 Planen → 4 Anwenden/Vorschlagen 
 - **Steckbriefe:** Beschreibt ein Text im Wesentlichen eine einzige Sache – ein Charakterbogen, ein Rezept, ein
   Datenblatt –, baut der Kurator daraus einen vollständigen Steckbrief: alle Eigenschaften und jeden Abschnitt der
   Vorlage, Zahlenwerte als Tabelle, Aufzählungen als Liste. Er erkennt das selbst; sicher geht es mit dem Haken
-  **„Als Steckbrief einlesen“** im Eingang bzw. beim Dokument-Upload. Ein erneut eingelesener Bogen ersetzt den alten
-  Steckbrief, statt ihn zu verdoppeln; ein nur vermuteter Steckbrief überschreibt nie einen vorhandenen.
+  **„Als Steckbrief einlesen“** im Eingang bzw. beim Dokument-Upload. Mit Haken entsteht keine eigene Notiz mit dem
+  ausgelesenen Text: Die Notiz heißt wie die beschriebene Sache („Zyra“), das Original hängt unten unter
+  „Originaldatei“. Felder aus dem Bogen werden direkt gesetzt, nicht als Vorschlag. Ein erneut eingelesener Bogen baut
+  die Notiz neu auf: Alte Steckbriefe und früher einsortierte Angaben fallen weg, Session-Einträge und selbst
+  geschriebener Text bleiben. War die Notiz noch die Dokument-Notiz eines früheren Uploads, wird sie dabei umbenannt
+  und der Rohtext entfernt. Ein nur vermuteter Steckbrief (ohne Haken) überschreibt nie einen vorhandenen.
 - **Vorlagen des D&D-Plugins:** Charaktere haben die Abschnitte Überblick, Attribute, Kampfwerte, Fertigkeiten &
   Rettungswürfe, Angriffe & Zauber, Ausrüstung, Merkmale & Talente, Hintergrundgeschichte, Persönlichkeit, Beziehungen
   und Aus den Sessions sowie die Felder Stufe, Hintergrund und Gesinnung; NSCs zusätzlich „Werte“ und „Beziehungen“.
@@ -1058,6 +1062,8 @@ curl -X POST "$API/vaults/dnd/inbox/upload" -H "Authorization: Bearer $TOKEN" \
   -F "file=@Fluch des Strahd.pdf" -F "campaign=Fluch des Strahd" -F "curate=review"
 ```
 
+- PDFs werden nach der Lage auf der Seite gelesen: Formulare wie der offizielle Charakterbogen behalten Beschriftung
+  und Wert beieinander, Tabellen kommen zeilenweise („Name | Bonus | Schaden“).
 - Das Original landet in `_attachments/`, die Notiz enthält `![[datei.pdf]]` und den ausgelesenen Text
   (bei PDFs mit `## Seite N`-Überschriften) als verwalteten Bereich – damit ist alles durchsuchbar.
 - Bei `visibility: dm` und bei Skripten behandelt der Kurator alles Erkannte als DM-Wissen: neue NPCs, Orte und

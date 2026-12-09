@@ -75,6 +75,8 @@ export interface Operation {
   op: OpKind
   /** Ausführung ohne Freigabe? */
   auto?: boolean
+  /** Stammt aus einem ausdrücklich eingelesenen Steckbrief (Felder werden dann direkt gesetzt) */
+  sheet?: boolean
   confidence: number
   reason?: string
   note_id?: string

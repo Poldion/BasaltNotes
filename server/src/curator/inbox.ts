@@ -6,7 +6,7 @@ import { Db, json, nowIso } from '../db.js'
 import { EventBus } from '../events.js'
 import { JobQueue } from '../jobs.js'
 import { ApiError, invalid, isCancelled, notFound } from '../lib/errors.js'
-import { clampLimit, decodeCursor, encodeCursor, renameRetry, sha256, slugify, writeFileAtomic } from '../lib/util.js'
+import { clampLimit, decodeCursor, encodeCursor, norm, renameRetry, sha256, slugify, writeFileAtomic } from '../lib/util.js'
 import { listBlocks, removeBlock, stripBlockMarkers, stripDmBlocks } from '../notes/markdown.js'
 import type { Note, Vault } from '../notes/vault.js'
 import type { VaultManager } from '../notes/vaults.js'
@@ -32,6 +32,8 @@ export interface InboxPayload {
   sheet?: boolean
   /** Hochgeladenes Dokument (PDF, Word, …), liegt als Anhang im Vault */
   document?: { name: string; kind: string; pages: number | null; size: number }
+  /** Sichtbarkeit eines Dokuments ohne eigene Notiz (Steckbrief): dm = alles nur für die Spielleitung */
+  visibility?: 'dm' | 'players'
 }
 
 export interface DocumentUpload {
@@ -163,6 +165,19 @@ export class Inbox {
     const type = up.type && v.config.types[up.type] ? up.type : (defaults.type ?? 'note')
     const title = (up.title?.trim() || path.basename(up.filename).replace(/\.[^.]+$/, '')).trim() || 'Dokument'
     const visibility = defaults.visibility
+    // Steckbrief: keine eigene Notiz mit dem Rohtext – der Kurator baut die Notiz der beschriebenen Sache auf,
+    // das Original hängt dort als Link
+    if (up.sheet && (up.curate ?? 'auto') !== 'none') {
+      return this.submit(v.id, {
+        source: { app: 'upload', key: sourceKey, url: `/api/v1/vaults/${encodeURIComponent(v.id)}/attachments/${encodeURIComponent(attachment)}` },
+        text: doc.text,
+        campaign: up.campaign || undefined,
+        curate: up.curate ?? 'auto',
+        sheet: true,
+        ...(visibility ? { visibility } : {}),
+        document: { name: attachment, kind: doc.kind, pages: doc.pages, size: up.data.length },
+      })
+    }
     return this.submit(v.id, {
       source: { app: 'upload', key: sourceKey, url: `/api/v1/vaults/${encodeURIComponent(v.id)}/attachments/${encodeURIComponent(attachment)}` },
       note: { type, title, frontmatter: { ...(visibility ? { visibility } : {}), document: attachment, document_kind: doc.kind, ...(doc.pages ? { pages: doc.pages } : {}) }, body: doc.text },
@@ -171,6 +186,29 @@ export class Inbox {
       ...(up.sheet ? { sheet: true } : {}),
       document: { name: attachment, kind: doc.kind, pages: doc.pages, size: up.data.length },
     })
+  }
+
+  /**
+   * Nach einem eingelesenen Steckbrief: Link aufs Original unten in die Notiz. War die Notiz selbst noch die
+   * Dokument-Notiz (früher wurde der Bogen dort hineingeschrieben), heißt sie danach wie die beschriebene Sache und
+   * verliert den Hinweis „Originaldatei“ oben samt leerer Überschrift „Inhalt“.
+   */
+  private async finishSheet(v: Vault, noteId: string, title: string | null, file: string, sourceKey: string) {
+    let note = v.readNote(noteId)
+    if (!note) return
+    const old = note.title
+    if (note.frontmatter.document && title && norm(note.title) !== norm(title) && [note.id, null].includes(v.resolveName(title, { type: note.type, campaign: note.campaign ?? null }))) {
+      note = (await v.renameNote(note.id, { title })).note
+    }
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const cleaned = note.body
+      .replace(new RegExp(`^# ${esc(old)}\\s*$`, 'm'), `# ${note.title}`)
+      .replace(/^Originaldatei: !\[\[[^\]]+\]\]\s*\n/m, '')
+      // Überschriften des früheren Dokuments, die jetzt leer sind
+      .replace(/^## (Inhalt|Verknüpfte Einträge)\s*\n(?=\s*(## |$))/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+    if (cleaned !== note.body) note = await v.replaceNote(note.id, { body: cleaned }, undefined, { silent: true })
+    await v.putBlock(note.id, { key: `${sourceKey}:datei`, heading: 'Originaldatei', content: `![[${file}]]`, source: null, visibility: null })
   }
 
   /** Text, den der Kurator für einen Eingangseintrag liest. */
@@ -196,14 +234,14 @@ export class Inbox {
     const payload = json<InboxPayload>(row.payload, {})
     this.db.run("UPDATE inbox SET status = 'running', updated = ? WHERE id = ?", nowIso(), inboxId)
     // Hochgeladene DM-Dokumente (z. B. Abenteuer-Skripte) verraten nichts an die Spieler-Sicht
-    const dmOnly = !!payload.document && payload.note?.frontmatter?.visibility === 'dm'
+    const dmOnly = !!payload.document && (payload.note?.frontmatter?.visibility ?? payload.visibility) === 'dm'
     try {
       const note = row.note_id ? v.readNote(row.note_id) : null
       const result = await this.curator.run({
         vault: v.id,
         sourceKey: row.source_key,
         sourceNoteId: note?.id ?? null,
-        sourceLabel: note ? undefined : `Schnellnotiz ${row.created.slice(0, 16).replace('T', ' ')}`,
+        sourceLabel: note ? undefined : payload.document ? payload.document.name : `Schnellnotiz ${row.created.slice(0, 16).replace('T', ' ')}`,
         text: this.inputText(v, payload, note),
         playersText: dmOnly ? '' : this.inputText(v, { ...payload, attachments: (payload.attachments ?? []).filter((a) => a?.visibility !== 'dm') }, note),
         forceDm: dmOnly,
@@ -212,7 +250,12 @@ export class Inbox {
         mode: row.curate === 'review' ? 'review' : 'auto',
         inboxId,
       }, signal)
-      const summary = { run_id: result.run_id, created: result.created, updated: result.updated, proposals: result.proposals }
+      // Steckbrief nicht zustande gekommen (z. B. Antwort abgebrochen): Original trotzdem an die Notiz der Sache hängen
+      const sheetNote = result.sheet_note_id ?? (payload.sheet && result.sheet_title ? v.resolveName(result.sheet_title, { campaign: payload.campaign ?? null }) : null)
+      if (payload.sheet && payload.document && sheetNote) await this.finishSheet(v, sheetNote, result.sheet_title ?? null, payload.document.name, row.source_key)
+      // Ohne eigene Dokument-Notiz zeigt der Eingang auf die Notiz mit dem Steckbrief
+      if (sheetNote && !row.note_id) this.db.run('UPDATE inbox SET note_id = ? WHERE id = ?', sheetNote, inboxId)
+      const summary = { run_id: result.run_id, created: result.created, updated: result.updated, proposals: result.proposals, ...(sheetNote ? { note_id: sheetNote } : {}) }
       this.db.run("UPDATE inbox SET status = 'processed', run_id = ?, result = ?, error = NULL, updated = ? WHERE id = ?", result.run_id, JSON.stringify(summary), nowIso(), inboxId)
       this.archive(v, inboxId)
       this.events.emit('inbox.processed', v.id, { inbox_id: inboxId, note_id: row.note_id, ...summary })

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { extractText, getDocumentProxy } from 'unpdf'
+import { layoutPage } from './pdfLayout.js'
 import mammoth from 'mammoth'
 import { invalid } from '../lib/errors.js'
 
@@ -39,9 +40,19 @@ export async function extractDocument(filename: string, data: Buffer): Promise<E
     let total: number
     try {
       const pdf = await getDocumentProxy(new Uint8Array(data))
-      const r = await extractText(pdf, { mergePages: false })
-      pages = (r.text as string[]).map(tidy)
-      total = r.totalPages
+      total = pdf.numPages
+      try {
+        // Nach Lage auf der Seite lesen, damit Formulare (z. B. Charakterbögen) Beschriftung und Wert zusammenhalten
+        pages = []
+        for (let i = 1; i <= total; i++) {
+          const page = await pdf.getPage(i)
+          const content = await page.getTextContent()
+          pages.push(tidy(layoutPage(content.items as any[], page.getViewport({ scale: 1 }).height)))
+        }
+      } catch {
+        const r = await extractText(pdf, { mergePages: false })
+        pages = (r.text as string[]).map(tidy)
+      }
     } catch (e) {
       throw invalid(`PDF konnte nicht gelesen werden: ${(e as Error).message}`)
     }

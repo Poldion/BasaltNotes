@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.0] – 2026-12-09
+
+### Changed
+
+- Importing a document as a sheet no longer creates a separate note with the extracted text: the note is named after
+  the thing described (e.g. the character), the original file is linked at the bottom. Fields from the sheet are set
+  directly instead of as proposals.
+- Importing a sheet again rebuilds the note from scratch: old sheets and details filed earlier are removed, session
+  entries and your own text stay. A former document note is renamed and its raw text removed.
+- PDFs are read by position on the page, so forms such as character sheets keep each value next to its label and tables
+  stay in rows. Before, values of the official D&D sheet ended up detached at the end and were assigned wrongly.
+- Sheets are built in several smaller steps, so long ones are no longer cut off; sections the model skipped are asked
+  for once more, and parts repeated in several sections are kept only where they belong.
+
+### Fixed
+
+- Text in German quotation marks („…“) no longer cuts off the backstory of a sheet.
+- The curator no longer sets a status such as “alive” from unrelated text (e.g. a spell description).
+
 ## [0.33.0] – 2026-12-09
 
 ### Added

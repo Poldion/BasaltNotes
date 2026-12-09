@@ -62,6 +62,25 @@ const llm = new FakeLlm([
     },
   },
   {
+    match: /BOGEN-DIETMAR|BOGEN-KORVIN/,
+    result: {
+      ...base,
+      sheet_of: null,
+      entities: [
+        {
+          name: 'Sir Dietmar',
+          type: 'character',
+          mentioned_as: [],
+          summary: '',
+          facts: ['Er ist Magier der Stufe 3.'],
+          properties: {},
+          visibility: 'players',
+          confidence: 0.95,
+        },
+      ],
+    },
+  },
+  {
     match: /CHARAKTERBOGEN Lyra/,
     result: {
       ...base,
@@ -143,6 +162,56 @@ describe('Steckbrief', () => {
     expect(n.body.match(/\| STÄ \| GES \|/g)).toHaveLength(1)
     expect(n.body.match(/RK 12/g)).toHaveLength(1)
     expect(n.blocks.filter((b: any) => b.key.startsWith('steckbrief@')).length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('Steckbrief neu aufbauen', () => {
+  it('ersetzt beim erneuten Einlesen, was der Kurator früher einsortiert hat; Sessions und Felder', async () => {
+    const before = await note('Sir Dietmar')
+    expect(before.body).toContain('RK 18 und 14 TP')
+    await curate('BOGEN-DIETMAR Sir Dietmar, jetzt Magierin Stufe 3, Elfe, chaotisch gut. STÄ 8 GES 14. RK 12, TP 14. Mag Tee.', { sheet: true })
+    const n = await note('Sir Dietmar')
+    // Alte einsortierte Angaben weg, Session-Einträge bleiben
+    expect(n.body).not.toContain('RK 18 und 14 TP')
+    expect(n.body).not.toContain('Deckel als Schild')
+    expect(n.body).toContain('misstraut allem')
+    expect(n.body).toMatch(/## Kampfwerte\n<!-- basalt:block key="steckbrief@kampfwerte"[^>]*-->\n- RK 12/)
+    // Felder aus dem Bogen direkt gesetzt, auch wenn vorher etwas anderes dastand
+    expect(n.frontmatter).toMatchObject({ class: 'Magierin', level: 3, race: 'Elfe' })
+    const open = ctx.services.db.all<any>("SELECT kind FROM proposals WHERE status = 'open' AND note_id = ?", n.id)
+    expect(open.filter((p: any) => ['update_property', 'contradiction'].includes(p.kind))).toHaveLength(0)
+  })
+
+  it('entfernt doppelte Teile zwischen Abschnitten und lässt sie, wo sie hingehören', async () => {
+    const { dedupeSections } = await import('../src/curator/curator.js')
+    const angriffe = '| Name | Bonus | Schaden |\n|---|---|---|\n| Langschwert | +5 | 1W8+3 Hieb |\n| Dolch | +4 | 1W4+2 Stich |'
+    const out = dedupeSections({
+      Kampfwerte: `| RK | TP |\n|---|---|\n| 13 | 10 |\n\n**Angriffe:**\n\n${angriffe}`,
+      'Angriffe & Zauber': angriffe,
+    })
+    expect(out.Kampfwerte).toBe('| RK | TP |\n|---|---|\n| 13 | 10 |')
+    expect(out['Angriffe & Zauber']).toBe(angriffe)
+  })
+
+  it('ein hochgeladener Bogen wird zur Notiz der Figur, ohne eigene Notiz mit dem Rohtext', async () => {
+    const boundary = '----basalt-sheet'
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="sheet"\r\n\r\ntrue\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="campaign"\r\n\r\nTests\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="dietmar-bogen.txt"\r\nContent-Type: text/plain\r\n\r\n`),
+      Buffer.from('BOGEN-KORVIN Sir Dietmar, Magierin Stufe 3, Elfe, chaotisch gut. STÄ 8 GES 14. RK 12, TP 14. Mag Tee.'),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ])
+    const r = await ctx.app.inject({ method: 'POST', url: `${V}/inbox/upload`, payload: body, headers: { ...ctx.auth, 'content-type': `multipart/form-data; boundary=${boundary}` } })
+    expect(r.statusCode).toBe(202)
+    expect(r.json().note_id).toBeNull()
+    await ctx.services.jobs.drain()
+    expect((await ctx.app.inject({ method: 'GET', url: `${V}/notes/by-title?title=dietmar-bogen`, headers: ctx.auth })).statusCode).toBe(404)
+    const n = await note('Sir Dietmar')
+    expect(n.body.trimEnd()).toMatch(/## Originaldatei\n<!-- basalt:block [^>]*-->\n!\[\[dietmar-bogen\.txt\]\]\n<!-- \/basalt:block -->$/)
+    expect(n.body.match(/\| STÄ \| GES \|/g)).toHaveLength(1)
+    const inbox = ctx.services.db.get<any>("SELECT note_id FROM inbox WHERE id = ?", r.json().inbox_id)
+    expect(inbox.note_id).toBe(n.id)
   })
 })
 

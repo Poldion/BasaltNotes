@@ -69,6 +69,69 @@ export interface RunResult {
   proposals: number
   operations: Operation[]
   commit: string | null
+  /** Notiz, in die ein Steckbrief geschrieben wurde, und der Name der beschriebenen Sache */
+  sheet_note_id?: string | null
+  sheet_title?: string | null
+}
+
+/**
+ * Doppelte Teile zwischen Abschnitten eines Steckbriefs entfernen. Das Modell packt gern alles in einen Abschnitt
+ * (z. B. Angriffe und Fertigkeiten zusätzlich unter „Kampfwerte“). Steht ein Teil (Absatz, Liste, Tabelle) fast
+ * vollständig auch in einem anderen Abschnitt, bleibt er nur dort, wo er von der Überschrift her hingehört.
+ */
+export function dedupeSections(sections: Record<string, string>): Record<string, string> {
+  // Wörter (gekürzt) und Zahlen – Zahlen zählen mit, sonst gälten Attributwerte und Rettungswürfe als dasselbe
+  const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}]{3,}|[+\-−]?\d+[\p{L}\d+]*/gu) ?? []).map((w) => (/\d/.test(w) ? w : w.slice(0, 6))))
+  const chunks = Object.entries(sections).flatMap(([sec, md], order) =>
+    md
+      .split(/\n\s*\n/)
+      .map((c) => c.trim())
+      .filter(Boolean)
+      // Eine Zwischenüberschrift („**Angriffe:**“) gehört zum folgenden Teil
+      .reduce<string[]>((acc, c) => {
+        const prev = acc[acc.length - 1]
+        if (prev !== undefined && !prev.includes('\n') && prev.length <= 60 && /(:\**|\*\*|^#{1,6} .*)$/.test(prev)) acc[acc.length - 1] = `${prev}\n\n${c}`
+        else acc.push(c)
+        return acc
+      }, [])
+      .map((c, idx) => ({ sec, order, idx, text: c, words: words(c), label: words(c.split('\n')[0]), drop: false })),
+  )
+  const cover = (a: Set<string>, b: Set<string>) => {
+    if (a.size < 3) return 0
+    let n = 0
+    for (const w of a) if (b.has(w)) n++
+    return n / a.size
+  }
+  // Passt die Überschrift zum Teil? (Wörter der Überschrift in der ersten Zeile beider Teile)
+  const fit = (sec: string, label: Set<string>) => [...words(sec)].filter((w) => label.has(w)).length
+  for (const a of chunks) {
+    if (a.drop) continue
+    for (const b of chunks) {
+      // Nur gegen etwa gleich viel Inhalt – eine kurze Zusammenfassung (Überblick) ersetzt nie den ausführlichen Text
+      if (b === a || b.drop || b.sec === a.sec || b.words.size < a.words.size * 0.7 || cover(a.words, b.words) < 0.75) continue
+      const label = new Set([...a.label, ...b.label])
+      const fa = fit(a.sec, label)
+      const fb = fit(b.sec, label)
+      // Passt die Überschrift nicht eindeutig: Was einen Abschnitt eröffnet, gehört dorthin; ein nachgeschobener Teil
+      // ist die Wiederholung. Sonst bleibt der frühere Abschnitt.
+      const bWins = fb > fa || (fb === fa && ((a.idx > 0 && b.idx === 0) || ((a.idx > 0) === (b.idx > 0) && b.order < a.order)))
+      if (bWins) {
+        a.drop = true
+        break
+      }
+    }
+  }
+  const out: Record<string, string> = {}
+  for (const c of chunks) if (!c.drop) out[c.sec] = out[c.sec] ? `${out[c.sec]}\n\n${c.text}` : c.text
+  return out
+}
+
+/**
+ * Bereiche, die ein erneut eingelesener Steckbrief ersetzt: alte Steckbriefe, vom Kurator einsortierte Angaben
+ * (Schlüssel mit „@Abschnitt“) und der ausgelesene Rohtext eines hochgeladenen Dokuments.
+ */
+export function isSheetLeftover(key: string): boolean {
+  return key.startsWith('steckbrief') || /@/.test(key) || /^upload:[^:]+:recap$/.test(key)
 }
 
 /** Leere Listen-Platzhalter aus Vorlagen entfernen */
@@ -418,7 +481,7 @@ export class Curator {
       } else if (p.type === 'select') {
         const hit = (p.options ?? []).find((o) => o.toLowerCase() === String(val).trim().toLowerCase())
         // Zustände („lebendig“, „erledigt“) müssen dastehen; Einschätzungen wie die Haltung darf das Modell folgern
-        if (!hit || (p.name === 'status' && !lower.includes(hit.toLowerCase().slice(0, Math.min(5, hit.length))))) delete e.properties[p.name]
+        if (!hit || (p.name === 'status' && !new RegExp(`(^|[^\\p{L}])${hit.toLowerCase().slice(0, Math.max(Math.min(5, hit.length), hit.length - 2)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(lower))) delete e.properties[p.name]
         else e.properties[p.name] = hit
       }
     }
@@ -456,54 +519,107 @@ export class Curator {
   ): Promise<{ properties: Record<string, string>; sections: Record<string, string> }> {
     const sections = this.typeSections(v, e.type)
     const rest = 'Weiteres'
-    const props = (v.typeDef(e.type).properties ?? []).filter((p) => !['campaign', 'visibility'].includes(p.name) && !['players', 'link', 'date', 'datetime', 'boolean'].includes(p.type))
-    const system = [
-      `Du erstellst aus einem Dokument den vollständigen Steckbrief von „${e.name}“ (${v.typeDef(e.type).label ?? e.type}) für eine Wissensdatenbank. Gib NUR JSON zurück.`,
-      '- Zuerst "properties": jedes Feld einzeln prüfen und ausfüllen, wenn das Dokument es angibt (z. B. Klasse „Paladin“ und Stufe „1“ aus „Klasse & Stufe: Paladin 1“, Volk „Mensch“ aus „Volk: Mensch“); steht es nicht im Dokument, "" eintragen.',
-      `- "sections": für jede genannte Überschrift den Inhalt aus dem Dokument als Markdown (ohne die Überschrift selbst). Zahlenwerte als Markdown-Tabelle (z. B. Attribute mit Wert und Modifikator), Aufzählbares als Liste, Beschreibungen in kurzen Sätzen.`,
-      '- Vollständig: alle Angaben des Dokuments über diese Sache übernehmen, nichts weglassen, nichts erfinden. Abschnitte ohne Angaben weglassen.',
-      `- Was in keinen Abschnitt passt, kommt unter "${rest}".`,
-      '- Sprache wie im Dokument.',
-      `Felder: ${props.map((p) => `${p.name} = ${p.label}${p.options?.length ? ` (${p.options.join('/')})` : ''}`).join(', ') || '(keine)'}`,
-      `Abschnitte: ${sections.join(', ')}`,
-    ].join('\n')
-    const budget = Math.min(await this.llm.inputBudget(system.length, 3000), 14_000)
-    const doc = text.length > budget ? text.slice(0, budget) : text
-    const schema = {
-      type: 'object',
-      properties: {
-        // Alle Felder Pflicht: So muss das Modell jedes einzeln prüfen, statt Felder zu übergehen ("" = nicht angegeben)
-        properties: { type: 'object', properties: Object.fromEntries(props.map((p) => [p.name, { type: 'string' }])), required: props.map((p) => p.name) },
-        sections: { type: 'object', properties: Object.fromEntries([...sections, rest].map((s) => [s, { type: 'string' }])) },
-      },
-      required: ['properties', 'sections'],
+    // Der Status (lebendig, tot …) steht auf einem Bogen fast nie ausdrücklich – das Modell würde raten
+    const props = (v.typeDef(e.type).properties ?? []).filter((p) => !['campaign', 'visibility', 'status'].includes(p.name) && !['players', 'link', 'date', 'datetime', 'boolean'].includes(p.type))
+    // In Portionen zu wenigen Abschnitten: Eine Antwort mit allem wäre so lang, dass sie abbricht (z. B. mitten in der
+    // Hintergrundgeschichte). Die erste Portion liefert zusätzlich die Felder.
+    const batches: string[][] = []
+    const all = [...sections, rest]
+    for (let i = 0; i < all.length; i += 4) batches.push(all.slice(i, i + 4))
+    const intro = (batch: string[], withProps: boolean) =>
+      [
+        `Du erstellst aus einem Dokument den Steckbrief von „${e.name}“ (${v.typeDef(e.type).label ?? e.type}) für eine Wissensdatenbank. Gib NUR JSON zurück.`,
+        '- Das Dokument kann ein ausgelesenes Formular sein (z. B. Charakterbogen): Die Beschriftung steht dann oft direkt über oder unter dem Wert, Tabellenzeilen haben „ | “ zwischen den Zellen. Eine Zeile ohne eigenen Namen (z. B. „+5 Rettungswurf“ unter „CHARISMA“) gehört zu der Überschrift darüber. Stehen Felder nebeneinander, gehören Wert und Beschriftung in dieselbe Spalte: „Wache | Paladin“ über „Hintergrund | Klasse“ heißt Hintergrund Wache, Klasse Paladin.',
+        withProps
+          ? '- "properties": jedes Feld einzeln prüfen und ausfüllen, wenn das Dokument es angibt (z. B. Klasse „Paladin“ und Stufe „1“ aus „Klasse & Stufe: Paladin 1“, Volk „Mensch“ aus „Volk: Mensch“); steht es nicht im Dokument, "" eintragen.'
+          : '',
+        `- "sections": NUR diese Abschnitte: ${batch.join(', ')}. Je Abschnitt der Inhalt aus dem Dokument als Markdown (ohne die Überschrift selbst). Zahlenwerte als Markdown-Tabelle (z. B. Attribute mit Wert und Modifikator), Aufzählbares als Liste, Erzählendes (Geschichte, Persönlichkeit) vollständig im Wortlaut des Dokuments.`,
+        `- Die übrigen Abschnitte (${all.filter((s) => !batch.includes(s)).join(', ') || '–'}) entstehen getrennt: deren Inhalt hier nicht wiederholen.`,
+        batch.some((s) => /überblick|beschreibung|overview|description/i.test(s))
+          ? '- Überblick/Beschreibung: zwei, drei Sätze, wer oder was das ist – keine Werte, die in anderen Abschnitten stehen.'
+          : '',
+        batch.includes(rest) ? `- "${rest}": nur, was in keinen der Abschnitte ${sections.join(', ')} passt.` : '',
+        '- Vollständig, aber nichts erfinden: Ist ein Wert nicht eindeutig einer Beschriftung zuzuordnen, weglassen statt raten. Abschnitte ohne Angaben weglassen.',
+        '- Sprache wie im Dokument.',
+        withProps ? `Felder: ${props.map((p) => `${p.name} = ${p.label}${p.options?.length ? ` (${p.options.join('/')})` : ''}`).join(', ') || '(keine)'}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    const budget = Math.min(await this.llm.inputBudget(intro(batches[0], true).length, 6000), 14_000)
+    // Deutsche Anführungszeichen („Zyra“) schließt das Modell gern mit einem geraden " – das beendet in JSON den Text
+    // mitten im Satz. Für das Modell daher »…«, danach zurück.
+    const quoted = text.replace(/„/g, '»').replace(/(\S)[“”]/g, '$1«').replace(/[“”]/g, '»')
+    const unquote = (s: string) => s.replace(/»/g, '„').replace(/«/g, '“')
+    const doc = quoted.length > budget ? quoted.slice(0, budget) : quoted
+    let tokens = 0
+    const raw: { properties?: Record<string, unknown>; sections: Record<string, unknown> } = { sections: {} }
+    // Abschnitte, die das Modell ausgelassen hat, einmal gezielt nachfragen (es lässt in langen Antworten gern welche weg)
+    const missing = () => sections.filter((s) => typeof raw.sections[s] !== 'string' || !String(raw.sections[s]).trim())
+    let retried = false
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i]
+      if (i === batches.length - 1 && !retried) {
+        retried = true
+        const gaps = missing().filter((s) => !batch.includes(s))
+        for (let j = 0; j < gaps.length; j += 4) batches.push(gaps.slice(j, j + 4))
+      }
+      const withProps = i === 0 && props.length > 0
+      const schema = {
+        type: 'object',
+        properties: {
+          // Alle Felder Pflicht: So muss das Modell jedes einzeln prüfen, statt Felder zu übergehen ("" = nicht angegeben)
+          ...(withProps ? { properties: { type: 'object', properties: Object.fromEntries(props.map((p) => [p.name, { type: 'string' }])), required: props.map((p) => p.name) } } : {}),
+          sections: { type: 'object', properties: Object.fromEntries(batch.map((s) => [s, { type: 'string' }])) },
+        },
+        required: withProps ? ['properties', 'sections'] : ['sections'],
+      }
+      const before = tokens
+      const out = await this.llm.chatJson<{ properties?: Record<string, unknown>; sections?: Record<string, unknown> }>({
+        system: intro(batch, withProps),
+        user: `DOKUMENT:\n${doc}`,
+        schema,
+        temperature: 0.1,
+        reserveTokens: 6000,
+        signal,
+        onToken: (n) => {
+          tokens = before + n
+          onToken?.(tokens)
+        },
+      })
+      if (withProps) raw.properties = out?.properties ?? {}
+      for (const [h, md] of Object.entries(out?.sections ?? {})) if (batch.includes(h)) raw.sections[h] = md
     }
-    const out = await this.llm.chatJson<{ properties?: Record<string, unknown>; sections?: Record<string, unknown> }>({
-      system,
-      user: `DOKUMENT:\n${doc}`,
-      schema,
-      temperature: 0.1,
-      reserveTokens: 3000,
-      signal,
-      onToken,
-    })
     // Eigenschaften nur, wenn der Wert im Dokument vorkommt (sonst hat das Modell geraten); Auswahl nur aus den Optionen
     const lower = text.toLowerCase()
+    const flat = lower.replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ')
     const properties: Record<string, string> = {}
     for (const p of props) {
-      const raw = out?.properties?.[p.name]
-      const val = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : ''
+      const val0 = raw.properties?.[p.name]
+      const val = typeof val0 === 'number' ? String(val0) : typeof val0 === 'string' ? val0.trim() : ''
       if (!val || val.length > 120 || !lower.includes(val.toLowerCase().slice(0, Math.min(5, val.length)))) continue
+      // Freitext muss wörtlich im Dokument stehen – sonst hat das Modell Felder vermischt („Wache (Paladin)“)
+      if (p.type !== 'select' && p.type !== 'number' && !flat.includes(val.toLowerCase().replace(/\s+/g, ' '))) continue
       if (p.type === 'select') {
         const hit = (p.options ?? []).find((o) => o.toLowerCase() === val.toLowerCase())
         if (hit) properties[p.name] = hit
       } else properties[p.name] = val
     }
-    const result: Record<string, string> = {}
-    for (const [h, md] of Object.entries(out?.sections ?? {})) {
-      const content = typeof md === 'string' ? md.replace(/^\s*#{1,6}\s+.*\n?/, '').trim() : ''
-      if (content) result[h === rest ? (v.typeDef(e.type).section ?? v.config.curator.section ?? rest) : h] = content
+    const cleaned: Record<string, string> = {}
+    for (const [h, md] of Object.entries(raw.sections)) {
+      const content =
+        typeof md === 'string'
+          ? unquote(md)
+              .replace(/^\s*#{1,6}\s+.*\n?/, '')
+              // Aufzählungszeichen aus PDFs als Markdown-Liste
+              .replace(/^(\s*)[•▪●◦]\s*/gm, '$1- ')
+              .trim()
+          : ''
+      if (content) cleaned[h] = content
     }
+    const result: Record<string, string> = {}
+    // Übriges in den Sammelabschnitt des Typs – außer der sammelt Session-Ereignisse („Aus den Sessions“)
+    const fallback = v.typeDef(e.type).section ?? v.config.curator.section ?? rest
+    for (const [h, content] of Object.entries(dedupeSections(cleaned))) result[h === rest && !/session/i.test(fallback) ? fallback : h] = content
     return { properties, sections: result }
   }
 
@@ -895,7 +1011,7 @@ export class Curator {
         for (const [h, md] of Object.entries(sheet ?? {})) {
           const text = String(md ?? '').trim()
           if (!text) continue
-          const sec = this.matchSection(v, type, h) ?? fallback(type)
+          const sec = this.matchSection(v, type, h) ?? (h === 'Weiteres' ? h : fallback(type))
           sheetBlocks.push({ key: `${dm ? 'steckbrief:dm' : 'steckbrief'}@${slugify(sec)}`, heading: sec, content: text, source: ctx.sourceLink, visibility: dm ? 'dm' : null })
           sheetLines.push(...text.split('\n').map((l) => l.replace(/^\s*([-*+]|\d+[.)]|\|)\s*/, '').trim()).filter((l) => l.length > 3))
         }
@@ -912,6 +1028,8 @@ export class Curator {
           // Fakten und Steckbrief stammen aus demselben Dokument: Umformulierungen großzügiger als Doppelung werten
           if (sheetLines.length && alreadyStated(l, sheetLines, 0.6)) continue
           const sec = this.matchSection(v, type, e.sections?.[norm(l)]) ?? (l === e.summary ? overview(type) : null) ?? fallback(type)
+          // Mit Steckbrief stehen dauerhafte Angaben schon dort (und vollständiger) – nur Ereignisse bleiben als Stichpunkt
+          if (sheetLines.length && sec !== fallback(type)) continue
           if (!bullets.has(sec)) bullets.set(sec, [])
           bullets.get(sec)!.push(l)
         }
@@ -931,7 +1049,8 @@ export class Curator {
       /** Zeilen der Notiz ohne die Bereiche dieser Quelle (die werden ohnehin neu geschrieben) */
       const existingLines = (note: Note): string[] => {
         let b = note.body
-        const replaced = (key: string) => isCuratorKey(ctx.sourceKey, key) || (!!e.sheet && key.startsWith('steckbrief'))
+        const replaced = (key: string) =>
+          isCuratorKey(ctx.sourceKey, key) || (!!e.sheet && (key.startsWith('steckbrief') || (!!ctx.sheetForced && isSheetLeftover(key))))
         for (const blk of [...listBlocks(b)].reverse()) if (replaced(blk.key)) b = b.slice(0, blk.start) + b.slice(blk.end)
         return stripBlockMarkers(b)
           .split('\n')
@@ -1012,14 +1131,17 @@ export class Curator {
         const cur = note.frontmatter[k]
         const curStr = stripLink(cur)
         if (curStr && norm(curStr) === norm(val)) continue
-        const kind = curStr && IDENTITY_PROPS.has(k) ? 'contradiction' : 'update_property'
+        // Ein ausdrücklich eingelesener Bogen ist maßgeblich (z. B. neue Stufe): Felder direkt setzen, ohne Vorschlag
+        const fromSheet = !!ctx.sheetForced && !!e.sheet
+        const kind = curStr && IDENTITY_PROPS.has(k) && !fromSheet ? 'contradiction' : 'update_property'
         ops.push({
           op: kind,
+          ...(fromSheet ? { sheet: true } : {}),
           note_id: note.id,
           note_title: note.title,
           field: k,
           from: cur ?? null,
-          to: val,
+          to: asLinkProp(v, note.type, k, val),
           confidence: Math.min(r.confidence, e.confidence),
           reason: curStr ? `${ctx.sourceLink ?? 'Quelle'}: „${k}“ ist jetzt „${val}“ (bisher „${curStr}“)` : `${ctx.sourceLink ?? 'Quelle'} nennt ${k}: „${val}“`,
         })
@@ -1145,7 +1267,9 @@ export class Curator {
 
     // Automatisch oder Vorschlag?
     for (const op of ops) {
-      op.auto = ctx.mode === 'auto' && cfg.auto_apply.includes(op.op) && !cfg.review.includes(op.op) && op.confidence >= cfg.min_confidence_auto
+      op.auto =
+        ctx.mode === 'auto' &&
+        ((cfg.auto_apply.includes(op.op) && !cfg.review.includes(op.op) && op.confidence >= cfg.min_confidence_auto) || (!!op.sheet && op.op === 'update_property'))
     }
     return ops
   }
@@ -1558,6 +1682,7 @@ export class Curator {
       if (!input.dryRun) await v.flushCommit()
       const linkOnly = v.config.curator.mode === 'link'
       let ops: Operation[]
+      let sheetTitle: string | null = null
       if (linkOnly) {
         // Nur verknüpfen: kein LLM, nur die Quell-Notiz bekommt Links auf vorhandene Notizen
         const op = src ? this.linkOp(v, src.id, input.mode === 'auto') : null
@@ -1603,10 +1728,14 @@ export class Curator {
         progress.phase = 'Steckbrief'
         progress.sheet = true
         progress.tokens = 0
+        sheetTitle = main.name
         try {
           const sheet = await this.buildSheet(v, main, input.text, signal, (t) => (progress.tokens = t))
           if (Object.keys(sheet.sections).length) main.sheet = sheet.sections
           main.properties = { ...main.properties, ...sheet.properties }
+          // Ein Bogen nennt keinen Status; was das Modell dazu gefunden hat („eine lebende Kreatur …“ aus einem Zauber)
+          // gehört nicht zur Figur
+          delete main.properties.status
         } catch (e) {
           if (isCancelled(e)) throw e
           warnings.push(`Steckbrief für „${main.name}“ nicht erstellt: ${(e as Error).message}`)
@@ -1661,6 +1790,7 @@ export class Curator {
 
       const applied: any[] = []
       const touched = new Set<string>()
+      let sheetNoteId: string | null = null
       let nCreated = 0
       let nUpdated = 0
       for (const op of ops.filter((o) => o.auto)) {
@@ -1671,6 +1801,7 @@ export class Curator {
           const nid = r.created ?? r.updated
           if (nid && op.block) touched.add(`${nid}|${op.block.key}`)
           for (const b of op.extra_blocks ?? []) if (nid) touched.add(`${nid}|${b.key}`)
+          if (nid && [op.block, ...(op.extra_blocks ?? [])].some((b) => b?.key.startsWith('steckbrief'))) sheetNoteId = nid
           applied.push({ op: op.op, title: op.title ?? op.note_title, note_id: nid ?? null, result: r.skipped ? `übersprungen: ${r.skipped}` : r.created ? 'angelegt' : 'aktualisiert' })
         } catch (e) {
           applied.push({ op: op.op, title: op.title ?? op.note_title, error: (e as Error).message })
@@ -1692,6 +1823,21 @@ export class Curator {
           // Blöcke, die per Vorschlag kommen würden, nicht entfernen
           if (ops.some((o) => !o.auto && o.block?.key === r.key && o.note_id === r.note_id)) continue
           if (await v.deleteBlock(r.note_id, r.key, { silent: true })) applied.push({ op: 'remove_block', note_id: r.note_id, key: r.key, result: 'entfernt (kommt nicht mehr vor)' })
+        }
+      }
+      // Ausdrücklich eingelesener Bogen: Die Notiz wird von Grund auf neu aufgebaut. Was der Kurator früher dort
+      // einsortiert hat (alte Steckbriefe, Angaben aus Bögen, Rohtext), fällt weg. Session-Einträge im Sammelabschnitt
+      // und eigener Text bleiben.
+      if (input.sheet && sheetNoteId && !linkOnly) {
+        const note = v.readNote(sheetNoteId)
+        if (note) {
+          const keep = (v.typeDef(note.type).section ?? v.config.curator.section ?? '').toLowerCase()
+          for (const b of listBlocks(note.body)) {
+            if (touched.has(`${note.id}|${b.key}`) || !isSheetLeftover(b.key)) continue
+            const heading = [...note.body.slice(0, b.start).matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].pop()?.[1] ?? ''
+            if (!b.key.startsWith('steckbrief') && !b.key.endsWith(':recap') && heading.toLowerCase() === keep) continue
+            if (await v.deleteBlock(note.id, b.key, { silent: true })) applied.push({ op: 'remove_block', note_id: note.id, key: b.key, result: 'entfernt (durch Steckbrief ersetzt)' })
+          }
         }
       }
       // Neu angelegte, ähnlich benannte Entitäten → Zusammenführen vorschlagen
@@ -1726,7 +1872,7 @@ export class Curator {
       for (const a of applied) if (a.note_id) this.events.emit(a.result === 'angelegt' ? 'note.created' : 'note.updated', v.id, { note_id: a.note_id, title: a.title, by: 'curator', run_id: runId })
 
       this.db.run("UPDATE runs SET status = 'done', applied = ?, commit_sha = ?, finished = ? WHERE id = ?", JSON.stringify(applied), commit, nowIso(), runId)
-      return { run_id: runId, status: 'done', created: nCreated, updated: nUpdated, proposals: nProposals, operations: ops, commit }
+      return { run_id: runId, status: 'done', created: nCreated, updated: nUpdated, proposals: nProposals, operations: ops, commit, sheet_note_id: sheetNoteId, sheet_title: sheetTitle }
     } catch (e) {
       if (isCancelled(e)) {
         this.db.run("UPDATE runs SET status = 'cancelled', error = 'Vom Benutzer abgebrochen.', finished = ? WHERE id = ?", nowIso(), runId)

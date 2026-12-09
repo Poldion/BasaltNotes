@@ -339,9 +339,12 @@ Inbox → 1 Recognise → 2 Match → 3 Plan → 4 Apply/propose → log + git c
   class, level, race) are only set when the text names them; the status is never guessed.
 - **Sheets:** when a text essentially describes one thing – a character sheet, a recipe, a data sheet – the curator builds
   a complete sheet from it: every property and every section of the template, numbers as tables, enumerations as lists.
-  It detects this on its own; to be sure, tick **“Import as sheet”** in the inbox or when uploading a document. A sheet
-  imported again replaces the old one instead of duplicating it; a sheet that was only guessed never overwrites an
-  existing one.
+  It detects this on its own; to be sure, tick **“Import as sheet”** in the inbox or when uploading a document. With the
+  box ticked no separate note with the extracted text is created: the note is named after the thing described (“Zyra”)
+  and the original file is linked at the bottom under “Originaldatei”. Fields from the sheet are set directly, not as
+  proposals. A sheet imported again rebuilds the note: old sheets and details the curator filed earlier are removed,
+  session entries and text you wrote yourself stay. If the note was still the document note of an earlier upload, it is
+  renamed and the raw text removed. A sheet that was only guessed (box not ticked) never overwrites an existing one.
 - **Templates of the D&D plugin:** characters have the sections Überblick (overview), Attribute, Kampfwerte (combat
   values), Fertigkeiten & Rettungswürfe (skills & saving throws), Angriffe & Zauber (attacks & spells), Ausrüstung
   (equipment), Merkmale & Talente (features & feats), Hintergrundgeschichte (backstory), Persönlichkeit (personality),
@@ -1056,6 +1059,8 @@ curl -X POST "$API/vaults/dnd/inbox/upload" -H "Authorization: Bearer $TOKEN" \
   -F "file=@Curse of Strahd.pdf" -F "campaign=Curse of Strahd" -F "curate=review"
 ```
 
+- PDFs are read by position on the page: forms such as the official character sheet keep label and value together,
+  tables come out row by row (“Name | Bonus | Damage”).
 - The original goes into `_attachments/`; the note contains `![[file.pdf]]` and the extracted text (for PDFs with
   `## Seite N` headings) as a managed section – so everything is searchable.
 - With `visibility: dm` and for scripts the curator treats everything it recognises as DM knowledge: new NPCs, places and
