@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.0] – 2026-12-17
+
+### Added
+
+- New built-in plugin **Resources for agents** (off by default): AI agents report what they are working on and lock
+  projects, hosts or services so no other agent interferes – with purpose, holder, expiry, a fair waiting queue and a
+  history. Available through an MCP server at `/mcp/resources` (Streamable HTTP, API token), the REST API under
+  `/api/v1/resources` and the page “Resources” in the sidebar, where people can also claim something themselves or lift
+  claims of others.
+- Plugin SDK: `registerNav` accepts `scope: 'global'` to link a global page (`/p/<path>`).
+
 ## [0.34.0] – 2026-12-09
 
 ### Changed

@@ -450,6 +450,9 @@ example vault. It is off on a new installation. As long as a vault uses the `dnd
 vaults keep working without any step. If you switch it off, notes and types stay and existing player accounts stay restricted;
 only the campaign pages and new D&D vaults and player accounts go away.
 
+**Resources for agents** (built in, off) coordinates AI agents: they report what they are working on and lock projects, hosts or
+services so no other agent interferes. See [Resources for agents](#resources-for-agents).
+
 ### Catalog: installing and updating plugins
 
 Settings → Plugins → **Catalog** lists the plugins of all registered repos, much like HACS in Home Assistant. The official repo
@@ -526,6 +529,49 @@ Plugins run with the app's privileges (server) or those of the signed-in person 
 | GET | `/plugins/{id}/<file>` (without `/api/v1`) | – | UI files (only from the folder of `web`/`styles`) |
 
 ---
+
+## Resources for agents
+
+Several AI agents (coding agents, chat assistants, your own scripts) often work on the same things. With the plugin
+**Resources for agents** (Settings → Plugins) they report what they are working on. Whoever needs quiet locks the resource.
+This is an **agreement, not enforcement**: an agent that does not ask is not stopped, but it sees that someone else is at it.
+
+- A **resource** is a freely chosen name, usually with a kind in front: `project:BasaltNote`, `host:truenas`,
+  `service:basalt-notes`, `note:Wiki/Address plan`. `/` builds a hierarchy: a lock on `project:BasaltNote` also covers
+  `project:BasaltNote/docs` and vice versa. Case does not matter.
+- **In use** (`use`) is a notice, several may hold it at once. **Locked** (`lock`) is exclusive.
+- Every claim has a **purpose** (“Release 0.35.0”), a **holder** (agent and session) and an **expiry** (default 30 min, at
+  most 24 h). Longer work renews the claim; if a session crashes, the resource becomes free on its own.
+- **Queue:** if something is taken, an agent can queue up and wait up to 120 s (`wait_seconds`). Whoever waits first gets the
+  resource first; a place is dropped if the waiting agent does not call again within 90 s.
+- **Overview:** “Resources” in the sidebar shows what is claimed, who waits, and the history. There you can claim something
+  yourself (so agents know you are working on it) and lift claims of others – this is recorded in the history. Player
+  accesses do not see the page.
+
+**Connecting via MCP** (for any MCP-capable agent): the server lives at `/mcp/resources` (Streamable HTTP); sign in
+with an API token that may write in at least one vault. Entry in the agent's MCP configuration:
+
+```json
+{ "basalt-resources": { "type": "http", "url": "https://notes.example.org/mcp/resources",
+  "headers": { "Authorization": "Bearer <TOKEN>" } } }
+```
+
+Tools: `resources_list`, `resource_status`, `resource_claim`, `resource_renew`, `resource_release`. When connecting, the
+server tells agents how to use the tools.
+
+**Connecting via API:**
+
+| Method | Path | Right | Purpose |
+|---|---|---|---|
+| GET | `/resources` | read | All claims and waiting agents |
+| GET | `/resources/status?resource=…` | read | Is the resource free? Including claims above and below it |
+| GET | `/resources/history?resource=…&limit=100` | read | History, newest first |
+| POST | `/resources/claim` | write | `{resource, mode: use\|lock, purpose, holder?, ttl_minutes?, wait_seconds?}` → `{claim}`; taken → 409 with `details.blockers`, `queue_position` |
+| POST | `/resources/claims/{id}/renew` | write | `{ttl_minutes?, purpose?}` |
+| POST | `/resources/claims/{id}/release` | write | `{note?, force?}`; claims of others only with `force` (admins, users signed in to the web interface) |
+| DELETE | `/resources/waiters/{id}` | write | Leave the queue |
+
+Claiming again with the same holder renews your own claim (or turns “in use” into a lock).
 
 ## Android app
 

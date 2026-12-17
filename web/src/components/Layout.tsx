@@ -141,7 +141,7 @@ export function Layout() {
               {registry.nav
                 .filter((n) => !n.visible || n.visible({ vault, types: types.map((t) => t.name) }))
                 .map((n) => (
-                  <NavLink key={`${n.plugin}:${n.id}`} className="nav-link" to={`/${vault}/${n.path}`}>
+                  <NavLink key={`${n.plugin}:${n.id}`} className="nav-link" to={n.scope === 'global' ? `/p/${n.path}` : `/${vault}/${n.path}`}>
                     <span className="nav-icon"><NavIcon icon={n.icon} /></span> {n.label}
                   </NavLink>
                 ))}

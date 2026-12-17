@@ -52,6 +52,8 @@ export interface PluginNav {
   icon?: string
   path: string
   order?: number
+  /** "global": Link auf eine globale Seite (/p/<path>) statt auf eine Seite des Notizbuchs */
+  scope?: 'vault' | 'global'
   visible?: (info: { vault: string; types: string[] }) => boolean
 }
 

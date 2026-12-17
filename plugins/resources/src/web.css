@@ -1,0 +1,46 @@
+/* Ressourcen für Agenten */
+.res-page {
+  max-width: 1000px;
+}
+.res-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.res-mode.lock {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.res-mode.use {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.res-item {
+  align-items: flex-start;
+}
+.res-queue {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.res-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto auto;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .res-form {
+    grid-template-columns: 1fr 1fr;
+  }
+  .res-form > input {
+    grid-column: 1 / -1;
+  }
+  .res-form > button {
+    grid-column: 1 / -1;
+  }
+  .res-item {
+    flex-direction: column;
+  }
+}

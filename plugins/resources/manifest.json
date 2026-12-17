@@ -1,0 +1,11 @@
+{
+  "id": "resources",
+  "name": "Ressourcen für Agenten",
+  "version": "1.0.0",
+  "description": "KI-Agenten markieren und sperren, woran sie gerade arbeiten (Projekte, Rechner, Dienste, Notizen) – mit Zweck, Ablaufzeit und Warteschlange. Über API, MCP und eine Übersichtsseite.",
+  "author": "BasaltNotes",
+  "server": "dist/server.js",
+  "web": "dist/web.js",
+  "styles": "dist/web.css",
+  "default_enabled": false
+}

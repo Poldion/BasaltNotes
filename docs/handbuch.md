@@ -451,6 +451,9 @@ Kurators und der Beispiel-Vault. Auf einer neuen Installation ist es aus. Solang
 automatisch an, bestehende Vaults laufen also ohne Zutun weiter. Schaltet man es aus, bleiben Notizen und Typen erhalten und
 bestehende Spieler-Konten weiter eingeschränkt; nur die Kampagnenseiten und neue D&D-Vaults und Spieler-Konten fallen weg.
 
+**Ressourcen für Agenten** (mitgeliefert, aus) koordiniert KI-Agenten: Sie melden, woran sie arbeiten, und sperren Projekte,
+Rechner oder Dienste, damit kein anderer Agent dazwischenfunkt. Siehe [Ressourcen für Agenten](#ressourcen-für-agenten).
+
 ### Katalog: Plugins installieren und aktualisieren
 
 Einstellungen → Plugins → **Katalog** zeigt die Plugins aller eingetragenen Repos, ähnlich wie HACS bei Home Assistant.
@@ -527,6 +530,51 @@ installieren, denen man vertraut.
 | GET | `/plugins/{id}/<datei>` (ohne `/api/v1`) | – | Oberflächen-Dateien (nur aus dem Ordner von `web`/`styles`) |
 
 ---
+
+## Ressourcen für Agenten
+
+Mehrere KI-Agenten (Coding-Agenten, Chat-Assistenten, eigene Skripte) arbeiten oft an denselben Dingen. Mit dem Plugin
+**Ressourcen für Agenten** (Einstellungen → Plugins) melden sie, woran sie gerade arbeiten. Wer Ruhe braucht, sperrt die
+Ressource. Das ist eine **Absprache, keine technische Sperre**: Ein Agent, der nicht nachfragt, wird nicht aufgehalten,
+sieht aber, dass jemand anders dran ist.
+
+- **Ressource** ist ein frei gewählter Name, üblich mit Art davor: `projekt:BasaltNote`, `host:truenas`,
+  `dienst:basalt-notes`, `notiz:PoldLabConfig/Adressplan`. Mit `/` entsteht eine Hierarchie: Eine Sperre auf
+  `projekt:BasaltNote` gilt auch für `projekt:BasaltNote/docs` und umgekehrt. Groß-/Kleinschreibung zählt nicht.
+- **In Benutzung** (`use`) ist ein Hinweis, mehrere dürfen gleichzeitig. **Gesperrt** (`lock`) ist exklusiv.
+- Jede Belegung hat einen **Zweck** („Release 0.35.0“), einen **Halter** (Agent und Sitzung) und eine **Ablaufzeit**
+  (Standard 30 min, höchstens 24 h). Wer länger arbeitet, verlängert; stürzt eine Sitzung ab, wird die Ressource von selbst
+  frei.
+- **Warteschlange:** Ist etwas belegt, kann sich ein Agent anstellen und bis zu 120 s warten (`wait_seconds`). Wer zuerst
+  wartet, bekommt die Ressource zuerst; ein Platz verfällt, wenn sich der Wartende 90 s nicht meldet.
+- **Übersicht:** „Ressourcen“ in der Seitenleiste zeigt, was belegt ist, wer wartet, und den Verlauf. Dort kann man selbst
+  etwas belegen (damit Agenten wissen, dass man gerade selbst dran ist) und fremde Belegungen aufheben – das steht dann im
+  Verlauf. Spieler-Zugänge sehen die Seite nicht.
+
+**Anbindung per MCP** (für jeden MCP-fähigen Agenten): Der Server liegt unter `/mcp/resources` (Streamable HTTP),
+Anmeldung mit einem API-Token, das in mindestens einem Vault schreiben darf. Eintrag in der MCP-Konfiguration des Agenten:
+
+```json
+{ "basalt-resources": { "type": "http", "url": "https://notes.example.org/mcp/resources",
+  "headers": { "Authorization": "Bearer <TOKEN>" } } }
+```
+
+Werkzeuge: `resources_list`, `resource_status`, `resource_claim`, `resource_renew`, `resource_release`. Der Server erklärt
+den Agenten beim Verbinden, wie sie die Werkzeuge benutzen sollen.
+
+**Anbindung per API:**
+
+| Methode | Pfad | Recht | Zweck |
+|---|---|---|---|
+| GET | `/resources` | read | Alle Belegungen und Wartenden |
+| GET | `/resources/status?resource=…` | read | Ist die Ressource frei? Mit Belegungen darüber und darunter |
+| GET | `/resources/history?resource=…&limit=100` | read | Verlauf, neueste zuerst |
+| POST | `/resources/claim` | write | `{resource, mode: use\|lock, purpose, holder?, ttl_minutes?, wait_seconds?}` → `{claim}`; belegt → 409 mit `details.blockers`, `queue_position` |
+| POST | `/resources/claims/{id}/renew` | write | `{ttl_minutes?, purpose?}` |
+| POST | `/resources/claims/{id}/release` | write | `{note?, force?}`; fremde Belegungen nur mit `force` (Admins, angemeldete Benutzer in der Oberfläche) |
+| DELETE | `/resources/waiters/{id}` | write | Warteplatz aufgeben |
+
+Erneutes Belegen mit demselben Halter verlängert die eigene Belegung (oder macht aus „in Benutzung“ eine Sperre).
 
 ## Android-App
 

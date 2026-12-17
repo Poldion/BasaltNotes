@@ -13,8 +13,8 @@ export interface WebPluginContext {
   registerPage(page: { path: string; scope?: 'vault' | 'global'; component: ComponentType; embed?: boolean }): void
   /** Abschnitt auf der Startseite eines Notizbuchs */
   registerHomeSection(section: { id: string; order?: number; component: ComponentType<{ vault: string }> }): void
-  /** Eintrag in der Seitenleiste (Notizbuch-Bereich) */
-  registerNav(item: { id: string; label: string; icon?: string; path: string; order?: number; visible?: (info: { vault: string; types: string[] }) => boolean }): void
+  /** Eintrag in der Seitenleiste (Notizbuch-Bereich); scope "global" verlinkt eine globale Seite (/p/<path>) */
+  registerNav(item: { id: string; label: string; icon?: string; path: string; order?: number; scope?: 'vault' | 'global'; visible?: (info: { vault: string; types: string[] }) => boolean }): void
   /** Karte unter Einstellungen */
   registerSettings(card: { id: string; title?: string; adminOnly?: boolean; component: ComponentType }): void
   /** Übersetzungen für tr(): Schlüssel = deutscher Text, z. B. registerTranslations('en', { 'Mein Text': 'My text' }) */
